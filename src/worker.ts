@@ -1,23 +1,120 @@
-// The plugin's own worker. Orca starts it on the panel's first plugin.request and transpiles
-// this file when it loads: no build step. A save restarts it and drops its in-memory state, so
-// the total lives in orca.storage (the storage:own capability).
+// The plugin's worker. With a status bar item, Orca keeps it running while the plugin is enabled:
+// it refreshes on start, every 5 minutes, when the repositories setting changes and when a panel
+// asks. It only reads: gh list and view calls, and the plugin's own settings and storage.
 import type { OrcaWorkerApi } from 'orca/worker'
+import { runGh, type GhRunner } from './gh-runner'
+import type { Snapshot } from './protocol'
+import { emptySnapshot, refresh } from './refresh'
+import { parseWatchList } from './repositories'
 
-const TOTAL = 'total'
+export const REFRESH_EVERY_MS = 5 * 60 * 1000
+/** The setting that lists the watched repositories. */
+export const REPOS_SETTING = 'repositories'
+/** The storage key the panel's tab atom lives under (persist: 'storage'). */
+export const TAB_KEY = 'tab'
+const STATUS_ITEM = 'inbox'
 
-async function storedTotal(orca: OrcaWorkerApi): Promise<number> {
-  const value = await orca.storage.get(TOTAL)
-  return typeof value === 'number' ? value : 0
+/** Time, timers and gh come in from outside, so tests run the worker without them. */
+export type WorkerDeps = {
+  run: GhRunner
+  now: () => number
+  every: (tick: () => void, ms: number) => () => void
+}
+
+let stopTimer: (() => void) | null = null
+
+const TOOLTIPS: Record<Snapshot['status'], string> = {
+  'not-loaded': 'CedarLoom: loading',
+  'no-repos': 'CedarLoom: no repositories watched yet',
+  'gh-missing': 'CedarLoom: the GitHub CLI (gh) was not found',
+  'signed-out': 'CedarLoom: the GitHub CLI is signed out',
+  'rate-limited': 'CedarLoom: GitHub rate limit reached, refresh again in an hour',
+  ok: 'CedarLoom: open questions for you'
+}
+
+/** After a failed or capped inbox read the count may be short: say so instead of a calm zero. */
+function shownCount(snapshot: Snapshot): string {
+  const partial = snapshot.failures.some((f) => f.part === 'inbox')
+  return partial ? `${snapshot.inbox.length}?` : String(snapshot.inbox.length)
+}
+
+async function showCount(orca: OrcaWorkerApi, snapshot: Snapshot): Promise<void> {
+  const count = snapshot.inbox.length
+  const known = snapshot.status === 'ok'
+  const shown = shownCount(snapshot)
+  const partial = shown.endsWith('?')
+  await orca.host.call('statusBar.update', {
+    id: STATUS_ITEM,
+    text: known ? shown : '-',
+    tone: known && (count > 0 || partial) ? 'warning' : 'neutral',
+    tooltip: partial ? 'CedarLoom: some reads failed, the count may be short' : TOOLTIPS[snapshot.status]
+  })
+}
+
+type Refresher = { latest: () => Snapshot; refresh: () => Promise<Snapshot>; invalidate: () => void }
+
+/** At most one refresh runs: a caller during one gets that one's result. A setting change
+ *  during a refresh queues one more, since the running one read the old list. */
+function createRefresher(orca: OrcaWorkerApi, deps: WorkerDeps, onError: (error: unknown) => void): Refresher {
+  let latest = emptySnapshot('not-loaded', [], null)
+  let running: Promise<Snapshot> | null = null
+  let stale = false
+  const begin = (): Promise<Snapshot> => (running ??= once())
+  const once = async (): Promise<Snapshot> => {
+    try {
+      latest = await refresh(deps.run, parseWatchList(await orca.settings.get(REPOS_SETTING)), deps.now)
+    } finally {
+      running = null
+      if (stale) {
+        stale = false
+        begin().catch(onError)
+      }
+    }
+    orca.panels.post('cedarloom.updated', latest)
+    await showCount(orca, latest)
+    return latest
+  }
+  const invalidate = (): void => {
+    if (running === null) begin().catch(onError)
+    else stale = true
+  }
+  return { latest: () => latest, refresh: begin, invalidate }
+}
+
+export function start(orca: OrcaWorkerApi, deps: WorkerDeps): void {
+  const onError = (error: unknown): void => orca.log(`refresh failed: ${String(error)}`)
+  const refresher = createRefresher(orca, deps, onError)
+  const background = (): void => {
+    refresher.refresh().catch(onError)
+  }
+  orca.panels.handle('cedarloom.snapshot', () => refresher.latest())
+  orca.panels.handle('cedarloom.refresh', () => refresher.refresh())
+  orca.commands.register('cedarloom.showInbox', async () => {
+    await orca.storage.set(TAB_KEY, 'inbox')
+    const latest = refresher.latest()
+    if (latest.status !== 'ok') return TOOLTIPS[latest.status]
+    return `${shownCount(latest)} open questions. The CedarLoom panel in the right sidebar shows them.`
+  })
+  orca.settings.onDidChange(({ key }) => {
+    if (key === REPOS_SETTING) refresher.invalidate()
+  })
+  stopTimer?.()
+  stopTimer = deps.every(background, REFRESH_EVERY_MS)
+  background()
 }
 
 export default function activate(orca: OrcaWorkerApi): void {
-  orca.panels.handle('counter.get', async () => ({ total: await storedTotal(orca) }))
-
-  orca.panels.handle('counter.add', async ({ by }) => {
-    const total = (await storedTotal(orca)) + by
-    await orca.storage.set(TOTAL, total)
-    // Every open panel hears it, so a second panel stays in step.
-    orca.panels.post('counter.changed', { total })
-    return { total }
+  start(orca, {
+    run: runGh,
+    now: Date.now,
+    every: (tick, ms) => {
+      const timer = setInterval(tick, ms)
+      return () => clearInterval(timer)
+    }
   })
+}
+
+export function deactivate(): void {
+  stopTimer?.()
+  stopTimer = null
 }

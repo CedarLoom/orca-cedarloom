@@ -1,8 +1,36 @@
-// `orca plugin check` renders the panel once per scenario, each with the worker on a fresh
-// host. Seed what the worker reads so check shows more than the first state.
-import { defineCheck } from 'orca/testing'
+// `orca plugin check` renders the panel once per scenario. Each scenario answers the panel's
+// requests itself, so check never runs gh; the data is invented (src/sample-data.ts).
+import { defineCheck, hostError } from 'orca/testing'
+import { fixtureSnapshot, stateSnapshot } from './sample-data'
+import type { Snapshot } from './protocol'
+
+function answers(snapshot: Snapshot) {
+  return { 'cedarloom.snapshot': snapshot, 'cedarloom.refresh': snapshot }
+}
+
+const now = Date.now()
+const normal = fixtureSnapshot(now)
+const partial: Snapshot = {
+  ...normal,
+  runs: normal.runs.filter((r) => r.repo !== 'example-org/compass'),
+  failures: [{ repo: 'example-org/compass', part: 'branch', code: 'timeout' }],
+  ignored: ['not a repository']
+}
 
 export default defineCheck({
-  fresh: {},
-  counted: { storage: { total: 41 } }
+  inbox: { requests: answers(normal), storage: { tab: 'inbox' } },
+  runs: { requests: answers(normal), storage: { tab: 'runs' } },
+  empty: { requests: answers(stateSnapshot('no-repos')) },
+  'signed-out': { requests: answers(stateSnapshot('signed-out')) },
+  'gh-missing': { requests: answers(stateSnapshot('gh-missing')) },
+  'rate-limited': { requests: answers(stateSnapshot('rate-limited')) },
+  'read-errors': { requests: answers(partial), storage: { tab: 'runs' } },
+  'refresh-failed': {
+    requests: {
+      'cedarloom.snapshot': normal,
+      'cedarloom.refresh': () => {
+        throw hostError('unavailable')
+      }
+    }
+  }
 })
