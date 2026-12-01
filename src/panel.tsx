@@ -94,8 +94,8 @@ function Notices(props: { state: Snapshot }) {
         <Callout tone="warning" title="Ignored entries">{`Not an owner/name, or after the first 20: ${state.ignored.join(', ')}`}</Callout>
       )}
       {state.failures.length === 0 ? null : (
-        <Callout tone="danger" title="Some reads failed">
-          {state.failures.map((f) => `${f.repo}: ${f.code}`).join('\n')}
+        <Callout tone="danger" title="Incomplete reads">
+          {state.failures.map((f) => `${f.repo} (${f.part}): ${f.code}`).join('\n')}
         </Callout>
       )}
     </Stack>

@@ -13,7 +13,7 @@ const normal = fixtureSnapshot(now)
 const partial: Snapshot = {
   ...normal,
   runs: normal.runs.filter((r) => r.repo !== 'example-org/compass'),
-  failures: [{ repo: 'example-org/compass', code: 'timeout' }],
+  failures: [{ repo: 'example-org/compass', part: 'branch', code: 'timeout' }],
   ignored: ['not a repository']
 }
 

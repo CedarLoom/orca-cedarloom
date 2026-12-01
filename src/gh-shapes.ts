@@ -2,7 +2,7 @@
 // `--json` fields. Values go in `--flag=value` tokens (or after `--`), so none can become a flag.
 import { isRepoName } from './repositories'
 
-const BRANCH_PATTERN = /^[A-Za-z0-9._/-]{1,255}$/
+const BRANCH_PATTERN = /^[A-Za-z0-9._/+-]{1,255}$/
 
 function isBranchName(value: string): boolean {
   return BRANCH_PATTERN.test(value) && !value.includes('..')
@@ -13,12 +13,15 @@ type Slot = string | { prefix: string; param: Param }
 
 const REPO: Slot = { prefix: '--repo=', param: 'repo' }
 
+/** The most issues one issue list returns; a list this long may be cut off. */
+export const ISSUE_LIMIT = 100
+
 const SHAPES = {
-  inbox: ['issue', 'list', REPO, '--state=open', '--label=cl:needs-human', '--limit=100', '--json=number,title,createdAt'],
-  ready: ['issue', 'list', REPO, '--state=open', '--label=cl:ready-for-agent', '--limit=100', '--json=number'],
+  inbox: ['issue', 'list', REPO, '--state=open', '--label=cl:needs-human', `--limit=${ISSUE_LIMIT}`, '--json=number,title,createdAt'],
+  ready: ['issue', 'list', REPO, '--state=open', '--label=cl:ready-for-agent', `--limit=${ISSUE_LIMIT}`, '--json=number'],
   pulls: ['pr', 'list', REPO, '--state=open', '--limit=50', '--json=number,title,isDraft,reviewDecision,statusCheckRollup'],
   'default-branch': ['repo', 'view', '--json=defaultBranchRef', '--', { prefix: '', param: 'repo' }],
-  runs: ['run', 'list', REPO, { prefix: '--branch=', param: 'branch' }, '--event=push', '--limit=20', '--json=workflowName,status,conclusion,createdAt']
+  runs: ['run', 'list', REPO, { prefix: '--branch=', param: 'branch' }, '--event=push', '--limit=100', '--json=workflowName,status,conclusion,createdAt']
 } as const satisfies Record<string, readonly Slot[]>
 
 export type ShapeName = keyof typeof SHAPES

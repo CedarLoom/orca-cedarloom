@@ -23,10 +23,14 @@ export type PullRequest = {
   review: 'approved' | 'changes-requested' | 'review-required' | 'none'
 }
 
-/** Why one call for a repository failed: a code, never a stack trace. */
-export type FailureCode = 'refused' | 'not_found' | 'timeout' | 'too_large' | 'bad_output' | 'gh_failed'
+/** Why one read for a repository failed, as a code, never a stack trace. `capped`: the list
+ *  reached its limit, so more may exist. */
+export type FailureCode = 'refused' | 'not_found' | 'timeout' | 'too_large' | 'bad_output' | 'gh_failed' | 'capped'
 
-export type RepoFailure = { repo: string; code: FailureCode }
+/** Which read of a repository: the inbox, the ready count, pull requests or the default branch. */
+export type ReadPart = 'inbox' | 'ready' | 'pulls' | 'branch'
+
+export type RepoFailure = { repo: string; part: ReadPart; code: FailureCode }
 
 export type RepoRuns = {
   repo: string

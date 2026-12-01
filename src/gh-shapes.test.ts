@@ -13,9 +13,10 @@ void test('builds the fixed argument shapes', () => {
     'repo', 'view', '--json=defaultBranchRef', '--', 'example-org/lantern'
   ])
   assert.deepEqual(buildArgs({ shape: 'runs', repo: 'example-org/lantern', branch: 'release/1.x' }), [
-    'run', 'list', '--repo=example-org/lantern', '--branch=release/1.x', '--event=push', '--limit=20',
+    'run', 'list', '--repo=example-org/lantern', '--branch=release/1.x', '--event=push', '--limit=100',
     '--json=workflowName,status,conclusion,createdAt'
   ])
+  assert.equal(isAllowed(buildArgs({ shape: 'runs', repo: 'example-org/lantern', branch: 'v2+next' })), true)
   for (const shape of ['inbox', 'ready', 'pulls', 'default-branch'] as const) {
     assert.equal(isAllowed(buildArgs({ shape, repo: 'example-org/lantern' })), true)
   }
@@ -34,7 +35,8 @@ void test('refuses every other argument array', () => {
     inbox.map((a) => (a.startsWith('--json=') ? '--json=number,title,body' : a)),
     inbox.map((a) => (a.startsWith('--label=') ? '--label=other' : a)),
     buildArgs({ shape: 'runs', repo: 'example-org/lantern', branch: '../main' }),
-    buildArgs({ shape: 'runs', repo: 'example-org/lantern', branch: 'main --web' })
+    buildArgs({ shape: 'runs', repo: 'example-org/lantern', branch: 'main --web' }),
+    buildArgs({ shape: 'runs', repo: 'example-org/lantern', branch: 'main;x' })
   ]
   for (const args of refused) assert.equal(isAllowed(args), false, args.join(' '))
 })
