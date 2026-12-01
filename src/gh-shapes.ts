@@ -18,7 +18,7 @@ const SHAPES = {
   ready: ['issue', 'list', REPO, '--state=open', '--label=cl:ready-for-agent', '--limit=100', '--json=number'],
   pulls: ['pr', 'list', REPO, '--state=open', '--limit=50', '--json=number,title,isDraft,reviewDecision,statusCheckRollup'],
   'default-branch': ['repo', 'view', '--json=defaultBranchRef', '--', { prefix: '', param: 'repo' }],
-  runs: ['run', 'list', REPO, { prefix: '--branch=', param: 'branch' }, '--limit=20', '--json=workflowName,status,conclusion,createdAt']
+  runs: ['run', 'list', REPO, { prefix: '--branch=', param: 'branch' }, '--event=push', '--limit=20', '--json=workflowName,status,conclusion,createdAt']
 } as const satisfies Record<string, readonly Slot[]>
 
 export type ShapeName = keyof typeof SHAPES

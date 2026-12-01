@@ -40,7 +40,7 @@ export type SnapshotStatus = 'not-loaded' | 'no-repos' | 'gh-missing' | 'signed-
 export type Snapshot = {
   status: SnapshotStatus
   refreshedAt: number | null
-  /** Setting entries that are not `owner/name` and were never passed to gh. */
+  /** Setting entries that are not `owner/name` or come after the first 20; never passed to gh. */
   ignored: string[]
   inbox: InboxItem[]
   runs: RepoRuns[]

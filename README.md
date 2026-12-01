@@ -27,7 +27,7 @@ The plugin refreshes when Orca starts, when the panel opens, on its Refresh butt
 | `gh issue list --repo=<repo> --state=open --label=cl:ready-for-agent --limit=100 --json=number` | the ready count |
 | `gh pr list --repo=<repo> --state=open --limit=50 --json=number,title,isDraft,reviewDecision,statusCheckRollup` | open pull requests |
 | `gh repo view --json=defaultBranchRef -- <repo>` | the default branch name |
-| `gh run list --repo=<repo> --branch=<branch> --limit=20 --json=workflowName,status,conclusion,createdAt` | the default branch runs |
+| `gh run list --repo=<repo> --branch=<branch> --event=push --limit=20 --json=workflowName,status,conclusion,createdAt` | the default branch runs |
 
 ## Development
 

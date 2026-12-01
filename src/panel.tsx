@@ -46,7 +46,12 @@ async function refreshNow(): Promise<void> {
 }
 
 export function setup(ctx: PanelContext): void {
-  ctx.subscriptions.push(plugin.on('cedarloom.updated', (next) => set(snapshot, next)))
+  ctx.subscriptions.push(
+    plugin.on('cedarloom.updated', (next) => {
+      set(snapshot, next)
+      set(requestError, null)
+    })
+  )
   // The last snapshot shows at once; the refresh below replaces it.
   void plugin.request('cedarloom.snapshot').then(
     (last) => {
@@ -86,7 +91,7 @@ function Notices(props: { state: Snapshot }) {
       {error === null ? null : <Callout tone="danger" title="Refresh failed">{`Error code: ${error}`}</Callout>}
       {notReady === undefined ? null : <Callout tone={notReady.tone} title={notReady.title}>{notReady.text}</Callout>}
       {state.ignored.length === 0 ? null : (
-        <Callout tone="warning" title="Ignored entries">{`Not an owner/name: ${state.ignored.join(', ')}`}</Callout>
+        <Callout tone="warning" title="Ignored entries">{`Not an owner/name, or after the first 20: ${state.ignored.join(', ')}`}</Callout>
       )}
       {state.failures.length === 0 ? null : (
         <Callout tone="danger" title="Some reads failed">

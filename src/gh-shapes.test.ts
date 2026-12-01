@@ -13,7 +13,7 @@ void test('builds the fixed argument shapes', () => {
     'repo', 'view', '--json=defaultBranchRef', '--', 'example-org/lantern'
   ])
   assert.deepEqual(buildArgs({ shape: 'runs', repo: 'example-org/lantern', branch: 'release/1.x' }), [
-    'run', 'list', '--repo=example-org/lantern', '--branch=release/1.x', '--limit=20',
+    'run', 'list', '--repo=example-org/lantern', '--branch=release/1.x', '--event=push', '--limit=20',
     '--json=workflowName,status,conclusion,createdAt'
   ])
   for (const shape of ['inbox', 'ready', 'pulls', 'default-branch'] as const) {

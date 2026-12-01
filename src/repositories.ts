@@ -18,8 +18,9 @@ export function parseWatchList(setting: unknown): WatchList {
   const ignored: string[] = []
   for (const entry of text.split(/[\s,]+/)) {
     if (entry === '') continue
-    if (!isRepoName(entry) || repos.length >= MAX_REPOS) ignored.push(entry)
-    else if (!repos.includes(entry)) repos.push(entry)
+    if (repos.includes(entry)) continue
+    if (isRepoName(entry) && repos.length < MAX_REPOS) repos.push(entry)
+    else ignored.push(entry)
   }
   return { repos, ignored }
 }

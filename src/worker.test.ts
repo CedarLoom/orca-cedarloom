@@ -75,9 +75,12 @@ void test('without repositories it runs no gh at all', async () => {
 
 for (const failure of ['gh-missing', 'signed-out'] as const) {
   void test(`${failure} stops the refresh with one state`, async () => {
-    const worker = await mountWith(fakeGh({ 'cl:needs-human': failure }).run, 'example-org/lantern example-org/harbor')
+    const gh = fakeGh({ 'cl:needs-human': failure })
+    const worker = await mountWith(gh.run, 'example-org/lantern example-org/harbor')
     const snapshot = await worker.request('cedarloom.refresh')
     assert.deepEqual([snapshot.status, snapshot.inbox, snapshot.runs], [failure, [], []])
+    // The refresh stops at the first repository.
+    assert.equal(gh.seen.some((args) => args.some((a) => a.includes('example-org/harbor'))), false)
     assert.deepEqual(lastStatusBar(worker), { id: 'inbox', text: '-', tone: 'neutral', tooltip: TOOLTIP[failure] })
     await worker.deactivate()
   })
@@ -93,6 +96,12 @@ void test('a failed call is reported with its repository and code, the rest stil
   ])
   assert.deepEqual(snapshot.runs[0], { repo: 'example-org/lantern', branch: null, pulls: [], ready: 2 })
   assert.equal(snapshot.inbox.length, 2)
+  assert.deepEqual(lastStatusBar(worker), {
+    id: 'inbox',
+    text: '2?',
+    tone: 'warning',
+    tooltip: 'CedarLoom: some reads failed, the count may be short'
+  })
   await worker.deactivate()
 })
 
