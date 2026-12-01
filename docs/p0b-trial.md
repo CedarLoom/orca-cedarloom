@@ -48,11 +48,12 @@ Afterwards `workspace.open` with the earlier focused workspace's id (as `workspa
 - Whether the first `done` (1.84 s) already means Claude takes input is open: the refused send left nothing in the terminal, and the accepted send came about a minute later.
 - An open HTML panel kept its page across `orca plugin dev reload` and file edits; it ran the new code only after `orca plugin dev unload` and `dev load`.
 - A new handler in a saved worker file answered `unknown_method` until `orca plugin dev reload`.
+- Orca 1.4.283 refuses to install a plugin whose id starts with `orca-` (the installer reserves that prefix for official plugins), so this repository's id `orca-cedarloom` cannot be installed and changes to `cedarloom`. `orca plugin validate` does not report it: it accepts `orca-cedarloom`. The scratch plugin used the id `p0b-scratch`.
 - `agent.launch` with a `prompt` (documented as sent once the agent is ready) was not tested: the trial launched one agent only.
 
 ## Consequences for #1 to #4
 
-- #1: the worker runs on Orca's Electron helper with Node 24 and the login `PATH`. A missing CLI is a spawn `ENOENT` with no `--json` output, so it needs its own refusal (for example "CLI not found"). A worker restart ends any child, so the worker starts the CLI per request or again on demand.
+- #1: the plugin id changes from `orca-cedarloom` to `cedarloom`, since ids starting with `orca-` cannot be installed. The worker runs on Orca's Electron helper with Node 24 and the login `PATH`. A missing CLI is a spawn `ENOENT` with no `--json` output, so it needs its own refusal (for example "CLI not found"). A worker restart ends any child, so the worker starts the CLI per request or again on demand.
 - #2: the flow needs a focus step: launch without a prompt, wait for `done` or `waiting` of that `terminalId`, `terminal.focus`, wait until `workspace.readContext` lists the terminal, `terminal.sendText`, confirm `working`. This needs `workspace:write` next to `terminal:send` and `engines.orca` `>=1.4.248`, and it switches the person's window to the new chat. An `action_failed` refusal is handled like a timeout: the panel shows the prompt with Copy.
 - #3: nothing in this trial changes it.
 - #4: the Setup command delivers its prompt as in #2, so it needs the same focus step and capabilities. Status events cover all agents on the host and are filtered per workspace and terminal.
