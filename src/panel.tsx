@@ -79,7 +79,8 @@ function Updated(props: { at: number | null }) {
 
 const NOT_READY: Partial<Record<Snapshot['status'], { tone: 'danger' | 'warning'; title: string; text: string }>> = {
   'gh-missing': { tone: 'danger', title: 'GitHub CLI not found', text: 'Install gh, sign in with gh auth login, then refresh.' },
-  'signed-out': { tone: 'warning', title: 'GitHub CLI signed out', text: 'Run gh auth login in a terminal, then refresh.' }
+  'signed-out': { tone: 'warning', title: 'GitHub CLI signed out', text: 'Run gh auth login in a terminal, then refresh.' },
+  'rate-limited': { tone: 'warning', title: 'GitHub rate limit reached', text: 'GitHub resets the limit within an hour: refresh again after that.' }
 }
 
 function Notices(props: { state: Snapshot }) {

@@ -23,6 +23,7 @@ export default defineCheck({
   empty: { requests: answers(stateSnapshot('no-repos')) },
   'signed-out': { requests: answers(stateSnapshot('signed-out')) },
   'gh-missing': { requests: answers(stateSnapshot('gh-missing')) },
+  'rate-limited': { requests: answers(stateSnapshot('rate-limited')) },
   'read-errors': { requests: answers(partial), storage: { tab: 'runs' } },
   'refresh-failed': {
     requests: {

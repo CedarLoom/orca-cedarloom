@@ -37,7 +37,8 @@ async function mountWith(gh: GhRunner, repositories: string, tab = 'runs') {
 
 const TOOLTIP = {
   'gh-missing': 'CedarLoom: the GitHub CLI (gh) was not found',
-  'signed-out': 'CedarLoom: the GitHub CLI is signed out'
+  'signed-out': 'CedarLoom: the GitHub CLI is signed out',
+  'rate-limited': 'CedarLoom: GitHub rate limit reached, refresh again in an hour'
 }
 
 function lastStatusBar(worker: Awaited<ReturnType<typeof mountWith>>): unknown {
@@ -74,7 +75,7 @@ void test('without repositories it runs no gh at all', async () => {
   await worker.deactivate()
 })
 
-for (const failure of ['gh-missing', 'signed-out'] as const) {
+for (const failure of ['gh-missing', 'signed-out', 'rate-limited'] as const) {
   void test(`${failure} stops the refresh with one state`, async () => {
     const gh = fakeGh({ 'cl:needs-human': failure })
     const worker = await mountWith(gh.run, 'example-org/lantern example-org/harbor')

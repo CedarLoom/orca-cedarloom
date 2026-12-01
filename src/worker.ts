@@ -28,6 +28,7 @@ const TOOLTIPS: Record<Snapshot['status'], string> = {
   'no-repos': 'CedarLoom: no repositories watched yet',
   'gh-missing': 'CedarLoom: the GitHub CLI (gh) was not found',
   'signed-out': 'CedarLoom: the GitHub CLI is signed out',
+  'rate-limited': 'CedarLoom: GitHub rate limit reached, refresh again in an hour',
   ok: 'CedarLoom: open questions for you'
 }
 

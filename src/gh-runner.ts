@@ -7,8 +7,10 @@ import type { FailureCode } from './protocol'
 export const TIMEOUT_MS = 20_000
 export const MAX_OUTPUT_BYTES = 2 * 1024 * 1024
 
-/** `gh-missing` and `signed-out` stop the whole refresh; the rest belong to one repository. */
-export type GhFailure = FailureCode | 'gh-missing' | 'signed-out'
+/** Stops the whole refresh; every other failure belongs to one repository. */
+export type StopFailure = 'gh-missing' | 'signed-out' | 'rate-limited'
+
+export type GhFailure = FailureCode | StopFailure
 
 export type GhResult = { ok: true; stdout: string } | { ok: false; failure: GhFailure }
 
@@ -22,6 +24,9 @@ export function classifyFailure(error: ExecError, stderr: string): GhFailure {
   if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return 'too_large'
   if (error.killed === true) return 'timeout'
   if (error.code === 4 || stderr.includes('gh auth login')) return 'signed-out'
+  // gh exits 1 and prints GitHub's message: "HTTP 403: API rate limit exceeded ...",
+  // "GraphQL: API rate limit already exceeded ..." or "... exceeded a secondary rate limit ...".
+  if (/API rate limit|secondary rate limit/i.test(stderr)) return 'rate-limited'
   if (stderr.includes('Could not resolve to a Repository')) return 'not_found'
   return 'gh_failed'
 }

@@ -1,7 +1,7 @@
 // One refresh: every watched repository's inbox, pull requests, ready count and default branch,
 // read with gh through the runner it is given. A failed call costs only its own part.
 import { buildArgs, ISSUE_LIMIT, type GhQuery } from './gh-shapes'
-import type { GhFailure, GhRunner } from './gh-runner'
+import type { GhFailure, GhRunner, StopFailure } from './gh-runner'
 import { parseBranch, parseCount, parseDefaultBranch, parseInbox, parsePulls } from './github-data'
 import type { FailureCode, InboxItem, ReadPart, RepoFailure, RepoRuns, Snapshot } from './protocol'
 import type { WatchList } from './repositories'
@@ -53,17 +53,30 @@ export function emptySnapshot(status: Snapshot['status'], ignored: string[], ref
 }
 
 function isRepoCode(failure: GhFailure): failure is FailureCode {
-  return failure !== 'gh-missing' && failure !== 'signed-out'
+  return failure !== 'gh-missing' && failure !== 'signed-out' && failure !== 'rate-limited'
+}
+
+type Gathered = { stop: StopFailure | null; loads: { repo: string; load: RepoLoad }[] }
+
+/** One repository after the other: each already runs its reads at once, and a stop failure
+ *  (gh missing, signed out, rate limited) ends the run before the next repository's calls. */
+function loadInTurn(run: GhRunner, repos: readonly string[]): Promise<Gathered> {
+  const start: Promise<Gathered> = Promise.resolve({ stop: null, loads: [] })
+  return repos.reduce(async (previous, repo) => {
+    const gathered = await previous
+    if (gathered.stop !== null) return gathered
+    const load = await loadRepo(run, repo)
+    const stop = load.failures.map((f) => f.failure).find((f): f is StopFailure => !isRepoCode(f))
+    return stop === undefined ? { stop: null, loads: [...gathered.loads, { repo, load }] } : { stop, loads: gathered.loads }
+  }, start)
 }
 
 export async function refresh(run: GhRunner, watch: WatchList, now: () => number): Promise<Snapshot> {
   if (watch.repos.length === 0) return emptySnapshot('no-repos', watch.ignored, now())
+  const { stop, loads } = await loadInTurn(run, watch.repos)
+  if (stop !== null) return emptySnapshot(stop, watch.ignored, now())
   const snapshot = emptySnapshot('ok', watch.ignored, null)
-  for (const repo of watch.repos) {
-    // oxlint-disable-next-line no-await-in-loop -- one repository at a time keeps gh processes few and stops early
-    const load = await loadRepo(run, repo)
-    const stop = load.failures.find((f) => !isRepoCode(f.failure))?.failure
-    if (stop === 'gh-missing' || stop === 'signed-out') return emptySnapshot(stop, watch.ignored, now())
+  for (const { repo, load } of loads) {
     snapshot.inbox.push(...load.inbox)
     snapshot.runs.push(load.runs)
     for (const { part, failure } of load.failures) {

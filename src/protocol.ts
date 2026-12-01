@@ -39,7 +39,7 @@ export type RepoRuns = {
   ready: number | null
 }
 
-export type SnapshotStatus = 'not-loaded' | 'no-repos' | 'gh-missing' | 'signed-out' | 'ok'
+export type SnapshotStatus = 'not-loaded' | 'no-repos' | 'gh-missing' | 'signed-out' | 'rate-limited' | 'ok'
 
 export type Snapshot = {
   status: SnapshotStatus
