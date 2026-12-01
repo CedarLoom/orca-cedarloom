@@ -1,6 +1,10 @@
 # orca-cedarloom
 
-An Orca plugin for CedarLoom: it shows your CedarLoom bots, open owner questions and run state in Orca's sidebar, and sets up missing bots with one click per bot.
+An Orca plugin for CedarLoom: it shows the open questions CedarLoom bots ask you and the run state of the repositories you watch, in Orca's sidebar and status bar. It reads them with your signed-in GitHub CLI and changes nothing on GitHub.
+
+- **Inbox tab**: open issues labeled `cl:needs-human`, newest first, each opening on GitHub.
+- **Runs tab**: per repository the default branch (passing, failing, running), open pull requests with their checks and review decision, and how many issues are labeled `cl:ready-for-agent`. A failing default branch comes first.
+- **Status bar**: the inbox count, in the warning tone while questions are open. Pressing it selects the Inbox tab.
 
 ## Install
 
@@ -9,6 +13,21 @@ orca plugin install CedarLoom/orca-cedarloom
 ```
 
 Orca installs the newest `vX.Y.Z` release tag. The plugin runs its own worker, so Orca asks you to approve it on the first load.
+
+## Setup
+
+1. Install the [GitHub CLI](https://cli.github.com/) and sign in with `gh auth login`.
+2. In Orca's Settings, under Plugins, CedarLoom, list the repositories to watch in **Watched repositories**, one `owner/name` per line (at most 20).
+
+The plugin refreshes when Orca starts, when the panel opens, on its Refresh button, when the list changes and every 5 minutes. It only runs these read-only `gh` commands, each with a 20 second timeout and a 2 MiB output cap:
+
+| Command | Reads |
+| --- | --- |
+| `gh issue list --repo=<repo> --state=open --label=cl:needs-human --limit=100 --json=number,title,createdAt` | the inbox |
+| `gh issue list --repo=<repo> --state=open --label=cl:ready-for-agent --limit=100 --json=number` | the ready count |
+| `gh pr list --repo=<repo> --state=open --limit=50 --json=number,title,isDraft,reviewDecision,statusCheckRollup` | open pull requests |
+| `gh repo view --json=defaultBranchRef -- <repo>` | the default branch name |
+| `gh run list --repo=<repo> --branch=<branch> --limit=20 --json=workflowName,status,conclusion,createdAt` | the default branch runs |
 
 ## Development
 
