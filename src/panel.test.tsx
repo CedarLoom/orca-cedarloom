@@ -1,30 +1,78 @@
-// `orca plugin test .` runs this in Node with the same runtime and checks Orca uses.
-import { assert, mockHost, mount, test } from 'orca/testing'
+// The panel over a stand-in worker: each state, untrusted titles, links and the tab order.
+import { assert, hostError, mockHost, mount, test } from 'orca/testing'
 import * as panel from './panel'
+import type { RepoRuns, Snapshot } from './protocol'
 
-void test('shows the worker total and adds the step', async () => {
-  let total = 4
-  // Stands in for src/worker.ts: what each plugin.request answers.
+const NOW = Date.parse('2026-06-01T12:00:00Z')
+
+function state(status: Snapshot['status'], extra: Partial<Snapshot> = {}): Snapshot {
+  return { status, refreshedAt: NOW, ignored: [], inbox: [], runs: [], failures: [], ...extra }
+}
+
+function mountWith(snapshot: Snapshot, tab = 'inbox') {
+  const host = mockHost({
+    requests: { 'cedarloom.snapshot': snapshot, 'cedarloom.refresh': snapshot },
+    storage: { tab }
+  })
+  return mount(panel, { host })
+}
+
+const HOSTILE = '<img src=x onerror="alert(1)"> **bold** [click](https://example.invalid) `rm -rf ~`'
+
+void test('untrusted titles render as plain text and links open github.com', async () => {
+  const view = await mountWith(state('ok', { inbox: [{ repo: 'example-org/lantern', number: 42, title: HOSTILE, createdAt: NOW }] }))
+  const item = view.find({ type: 'ListItem', label: HOSTILE })
+  assert.notEqual(item, null)
+  assert.deepEqual([view.findAll({ type: 'Markdown' }).length, view.findAll({ type: 'Link' }).length], [0, 0])
+  await view.press({ type: 'ListItem', label: HOSTILE })
+  assert.deepEqual(view.host.callsOf('shell.openExternal'), [{ url: 'https://github.com/example-org/lantern/issues/42' }])
+  assert.deepEqual([view.errors, view.refusals], [[], []])
+  await view.unmount()
+})
+
+void test('without repositories it shows the empty state and no tabs', async () => {
+  const view = await mountWith(state('no-repos'))
+  assert.notEqual(view.find({ type: 'EmptyState' }), null)
+  assert.equal(view.find({ type: 'Tabs' }), null)
+  await view.unmount()
+})
+
+for (const [status, tone] of [['gh-missing', 'danger'], ['signed-out', 'warning']] as const) {
+  void test(`${status} shows one callout and no tabs`, async () => {
+    const view = await mountWith(state(status))
+    assert.deepEqual(view.findAll({ type: 'Callout' }).map((c) => c.props['tone']), [tone])
+    assert.equal(view.find({ type: 'Tabs' }), null)
+    await view.unmount()
+  })
+}
+
+void test('a failed refresh shows its error code, never a stack', async () => {
   const host = mockHost({
     requests: {
-      'counter.get': () => ({ total }),
-      'counter.add': ({ by }) => ({ total: (total += by) })
+      'cedarloom.snapshot': state('ok'),
+      'cedarloom.refresh': () => {
+        throw hostError('timeout', 'Error: at worker.ts:12:3')
+      }
     }
   })
   const view = await mount(panel, { host })
-  assert.equal(view.find({ role: 'status' })?.text, '4')
+  const callout = view.find({ type: 'Callout' })
+  assert.equal(callout?.props['tone'], 'danger')
+  assert.match(callout?.text ?? '', /timeout/)
+  assert.equal(/worker\.ts/.test(callout?.text ?? ''), false)
+  await view.unmount()
+})
 
-  await view.press({ text: 'Add 1' })
-  assert.equal(view.find({ role: 'status' })?.text, '5')
+function repo(name: string, result: 'passing' | 'failing'): RepoRuns {
+  return { repo: name, branch: { name: 'main', result, running: false }, pulls: [], ready: 0 }
+}
 
-  await view.press({ text: 'Step 10' })
-  await view.press({ text: 'Add 10' })
-  assert.equal(view.find({ role: 'status' })?.text, '15')
-
-  // Another open panel added: the worker posts the new total.
-  await view.post('counter.changed', { total: 20 })
-  assert.equal(view.find({ role: 'status' })?.text, '20')
-  assert.deepEqual(view.errors, [])
-  assert.deepEqual(view.refusals, [])
+void test('the Runs tab puts a failing default branch first, in the danger tone', async () => {
+  const runs = [repo('example-org/lantern', 'passing'), repo('example-org/harbor', 'failing')]
+  const view = await mountWith(state('ok', { runs }), 'runs')
+  assert.equal(view.valueOf({ type: 'Tabs' }), 'runs')
+  const boxes = view.findAll({ type: 'Box' })
+  assert.deepEqual(boxes.map((b) => b.props['border']), ['danger', true])
+  assert.match(boxes[0]?.text ?? '', /example-org\/harbor/)
   await view.unmount()
 })

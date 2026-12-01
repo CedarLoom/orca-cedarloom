@@ -1,54 +1,140 @@
+// The CedarLoom panel: an Inbox tab and a Runs tab over the snapshot the worker reads with gh.
 // No build step: Orca strips the types and compiles the JSX when the panel loads.
 import {
   atom,
-  Badge,
-  Button,
-  Heading,
+  Callout,
+  EmptyState,
+  IconButton,
   plugin,
   read,
+  RelativeTime,
   Row,
   set,
+  Spinner,
   Stack,
+  Tab,
+  Tabs,
   Text,
-  update,
   type PanelContext
 } from 'orca'
+import { InboxTab } from './inbox-tab'
+import type { Snapshot } from './protocol'
+import { RunsTab } from './runs-tab'
 
-/** What the worker last reported; null until it answers. */
-const total = atom<number | null>(null)
-/** A keyed atom: `persist: 'plugin'` keeps it across panel runs. */
-const step = atom('step', 1, { persist: 'plugin' })
+const snapshot = atom<Snapshot>({ status: 'not-loaded', refreshedAt: null, ignored: [], inbox: [], runs: [], failures: [] })
+const refreshing = atom(false)
+/** The code of the last failed request, if the worker could not answer at all. */
+const requestError = atom<string | null>(null)
+/** In the plugin's storage, so the status bar item's command can pick the Inbox tab. */
+const tab = atom('tab', 'inbox', { persist: 'storage' })
 
-async function add(): Promise<void> {
-  // Typed by src/protocol.ts; starts the worker if it is not running.
-  const answer = await plugin.request('counter.add', { by: read(step) })
-  set(total, answer.total)
+function errorCode(error: unknown): string {
+  const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
+  return typeof code === 'string' ? code : 'action_failed'
 }
 
-/** Runs once before the first render; what it pushes to `subscriptions` ends with the panel. */
+async function refreshNow(): Promise<void> {
+  set(refreshing, true)
+  try {
+    set(snapshot, await plugin.request('cedarloom.refresh', undefined, { timeoutMs: 120_000 }))
+    set(requestError, null)
+  } catch (error: unknown) {
+    set(requestError, errorCode(error))
+  } finally {
+    set(refreshing, false)
+  }
+}
+
 export function setup(ctx: PanelContext): void {
-  ctx.subscriptions.push(plugin.on('counter.changed', (payload) => set(total, payload.total)))
-  void plugin.request('counter.get').then((answer) => set(total, answer.total))
+  ctx.subscriptions.push(
+    plugin.on('cedarloom.updated', (next) => {
+      set(snapshot, next)
+      set(requestError, null)
+    })
+  )
+  // The last snapshot shows at once; the refresh below replaces it.
+  void plugin.request('cedarloom.snapshot').then(
+    (last) => {
+      if (read(snapshot).refreshedAt === null) set(snapshot, last)
+    },
+    (error: unknown) => set(requestError, errorCode(error))
+  )
+  void refreshNow()
+}
+
+function Header(props: { state: Snapshot }) {
+  const busy = read(refreshing)
+  return (
+    <Row justify="between" align="center">
+      {busy ? <Spinner label="Refreshing" /> : <Updated at={props.state.refreshedAt} />}
+      <IconButton icon="refresh" label="Refresh" disabled={busy} onPress={refreshNow} />
+    </Row>
+  )
+}
+
+function Updated(props: { at: number | null }) {
+  if (props.at === null) return <Text muted size="xs">Not refreshed yet</Text>
+  return <Text muted size="xs">Updated <RelativeTime at={props.at} /></Text>
+}
+
+const NOT_READY: Partial<Record<Snapshot['status'], { tone: 'danger' | 'warning'; title: string; text: string }>> = {
+  'gh-missing': { tone: 'danger', title: 'GitHub CLI not found', text: 'Install gh, sign in with gh auth login, then refresh.' },
+  'signed-out': { tone: 'warning', title: 'GitHub CLI signed out', text: 'Run gh auth login in a terminal, then refresh.' },
+  'rate-limited': { tone: 'warning', title: 'GitHub rate limit reached', text: 'GitHub resets the limit within an hour: refresh again after that.' }
+}
+
+function Notices(props: { state: Snapshot }) {
+  const { state } = props
+  const error = read(requestError)
+  const notReady = NOT_READY[state.status]
+  return (
+    <Stack gap="sm">
+      {error === null ? null : <Callout tone="danger" title="Refresh failed">{`Error code: ${error}`}</Callout>}
+      {notReady === undefined ? null : <Callout tone={notReady.tone} title={notReady.title}>{notReady.text}</Callout>}
+      {state.ignored.length === 0 ? null : (
+        <Callout tone="warning" title="Ignored entries">{`Not an owner/name, or after the first 20: ${state.ignored.join(', ')}`}</Callout>
+      )}
+      {state.failures.length === 0 ? null : (
+        <Callout tone="danger" title="Incomplete reads">
+          {state.failures.map((f) => `${f.repo} (${f.part}): ${f.code}`).join('\n')}
+        </Callout>
+      )}
+    </Stack>
+  )
+}
+
+function Body(props: { state: Snapshot }) {
+  const { state } = props
+  if (state.status === 'no-repos') {
+    return (
+      <EmptyState
+        icon="settings"
+        title="No repositories watched"
+        description="Add them in Orca's Settings under Plugins, CedarLoom, Watched repositories: one owner/name per line."
+      />
+    )
+  }
+  if (state.status === 'not-loaded') return read(refreshing) ? <Spinner label="Loading" /> : null
+  if (state.status !== 'ok') return null
+  return (
+    <Tabs label="CedarLoom views" value={read(tab)} onChange={(value) => set(tab, value)}>
+      <Tab value="inbox" label={`Inbox (${state.inbox.length})`} icon="bell">
+        <InboxTab items={state.inbox} />
+      </Tab>
+      <Tab value="runs" label="Runs" icon="activity">
+        <RunsTab runs={state.runs} />
+      </Tab>
+    </Tabs>
+  )
 }
 
 export default function Panel() {
-  const value = read(total)
-  const by = read(step)
+  const state = read(snapshot)
   return (
     <Stack gap="md">
-      <Row justify="between">
-        <Heading>Counter</Heading>
-        <Badge tone="accent">{value === null ? '-' : value}</Badge>
-      </Row>
-      <Row gap="xs">
-        <Button onPress={add}>Add {by}</Button>
-        <Button variant="ghost" onPress={() => update(step, (n) => (n === 1 ? 10 : 1))}>
-          Step {by === 1 ? 10 : 1}
-        </Button>
-      </Row>
-      <Text muted size="xs">
-        src/worker.ts keeps the total in storage. Edit either file and save: Orca reloads it.
-      </Text>
+      <Header state={state} />
+      <Notices state={state} />
+      <Body state={state} />
     </Stack>
   )
 }
