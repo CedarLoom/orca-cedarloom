@@ -6,3 +6,10 @@ version = 1
 path = "**"
 SPDX-FileCopyrightText = "2026 CedarLoom contributors"
 SPDX-License-Identifier = "MIT"
+
+# The CedarLoom mark is not under the code license: LICENSES/LicenseRef-Brand.txt, the brand repository's own text.
+[[annotations]]
+path = "assets/icon.png"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 CedarLoom contributors"
+SPDX-License-Identifier = "LicenseRef-Brand"
