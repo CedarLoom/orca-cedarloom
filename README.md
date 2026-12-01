@@ -14,6 +14,13 @@ orca plugin install CedarLoom/orca-cedarloom
 
 Orca installs the newest `vX.Y.Z` release tag. The plugin runs its own worker, so Orca asks you to approve it on the first load.
 
+## More from CedarLoom
+
+- [CedarLoom](https://cedarloom.github.io/cedarloom/)
+- [App](https://cedarloom.github.io/app/)
+- [Directory](https://cedarloom.github.io/directory/)
+- Orca plugins: **orca-cedarloom** (this plugin), [orca-cswap](https://cedarloom.github.io/orca-cswap/), [orca-ponytail](https://cedarloom.github.io/orca-ponytail/)
+
 ## Setup
 
 1. Install the [GitHub CLI](https://cli.github.com/) and sign in with `gh auth login`.
