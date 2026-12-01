@@ -2,7 +2,7 @@
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import * as main from './worker'
 
-test('adds to the stored total and tells open panels', async () => {
+void test('adds to the stored total and tells open panels', async () => {
   const host = mockHost({ storage: { total: 2 } })
   const worker = await mountWorker(main, { host })
   assert.deepEqual(await worker.request('counter.get'), { total: 2 })

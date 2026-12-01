@@ -2,7 +2,7 @@
 import { assert, mockHost, mount, test } from 'orca/testing'
 import * as panel from './panel'
 
-test('shows the worker total and adds the step', async () => {
+void test('shows the worker total and adds the step', async () => {
   let total = 4
   // Stands in for src/worker.ts: what each plugin.request answers.
   const host = mockHost({
