@@ -3,7 +3,7 @@
   "id": "cedarloom",
   "name": "CedarLoom",
   "version": "0.1.0",
-  "description": "Shows the open CedarLoom owner questions and the run state of the repositories you watch, read with the signed-in GitHub CLI.",
+  "description": "Shows open CedarLoom owner questions and run state in Orca's sidebar. Planned: your CedarLoom bots, creating missing bots with one click per bot and updating all bots in one click; setup changes local Orca bots and files, not GitHub.",
   "license": "MIT",
   "icon": "assets/icon.png",
   "engines": {

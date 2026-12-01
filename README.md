@@ -6,6 +6,15 @@ An Orca plugin for CedarLoom: it shows the open questions CedarLoom bots ask you
 - **Runs tab**: per repository the default branch (passing, failing, running), open pull requests with their checks and review decision, and how many issues are labeled `cl:ready-for-agent`. A failing default branch comes first.
 - **Status bar**: the inbox count, in the warning tone while questions are open. Pressing it selects the Inbox tab.
 
+## Planned: your bots and their setup
+
+Not built yet; each item is an open issue. Setup changes the bots in your local Orca and the files in their homes (`~/.orca/bots/<name>/`), not GitHub.
+
+- **Bots tab**: your CedarLoom bots, planned and present, with their role, model and effort.
+- **Create missing bots**: role bots and project bots alike. One button starts it, CedarLoom setup offers a Create bot card for every missing bot in one bot chat, and you press Create bot on each: Orca creates a bot only from its owner's press on that bot's card.
+- **Project bot for a repository**: pick a watched repository and create its project bot the same way.
+- **Update all bots**: one click brings every bot's home files, permissions and schedules to the current CedarLoom setup, after showing the diff, with Undo; Orca itself asks before a plugin changes a schedule it did not create. Optionally the update runs on its own when the CedarLoom plugin updates; a change that weakens a permission always waits for your confirmation.
+
 ## Install
 
 ```sh
