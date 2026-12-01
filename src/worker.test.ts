@@ -111,6 +111,7 @@ void test('a failed or capped inbox read marks the count as possibly short', asy
     tone: 'warning',
     tooltip: 'CedarLoom: some reads failed, the count may be short'
   })
+  assert.equal(await failedInbox.command('cedarloom.showInbox'), '0? open questions. The CedarLoom panel in the right sidebar shows them.')
   await failedInbox.deactivate()
   const full = JSON.stringify(Array.from({ length: 100 }, (_, i) => ({ number: i + 1, title: 'Q', createdAt: '2026-05-30T12:00:00Z' })))
   const capped = await mountWith(fakeGh({}, { 'cl:needs-human': full }).run, 'example-org/lantern')

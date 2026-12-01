@@ -31,12 +31,17 @@ const TOOLTIPS: Record<Snapshot['status'], string> = {
   ok: 'CedarLoom: open questions for you'
 }
 
+/** After a failed or capped inbox read the count may be short: say so instead of a calm zero. */
+function shownCount(snapshot: Snapshot): string {
+  const partial = snapshot.failures.some((f) => f.part === 'inbox')
+  return partial ? `${snapshot.inbox.length}?` : String(snapshot.inbox.length)
+}
+
 async function showCount(orca: OrcaWorkerApi, snapshot: Snapshot): Promise<void> {
   const count = snapshot.inbox.length
   const known = snapshot.status === 'ok'
-  // After a failed read the count may be short: say so instead of a calm zero.
-  const partial = snapshot.failures.some((f) => f.part === 'inbox')
-  const shown = partial ? `${count}?` : String(count)
+  const shown = shownCount(snapshot)
+  const partial = shown.endsWith('?')
   await orca.host.call('statusBar.update', {
     id: STATUS_ITEM,
     text: known ? shown : '-',
@@ -87,7 +92,7 @@ export function start(orca: OrcaWorkerApi, deps: WorkerDeps): void {
     await orca.storage.set(TAB_KEY, 'inbox')
     const latest = refresher.latest()
     if (latest.status !== 'ok') return TOOLTIPS[latest.status]
-    return `${latest.inbox.length} open questions. The CedarLoom panel in the right sidebar shows them.`
+    return `${shownCount(latest)} open questions. The CedarLoom panel in the right sidebar shows them.`
   })
   orca.settings.onDidChange(({ key }) => {
     if (key === REPOS_SETTING) refresher.invalidate()
