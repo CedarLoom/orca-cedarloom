@@ -1,9 +1,11 @@
 {
   "manifestVersion": 2,
-  "id": "orca-cedarloom",
+  "id": "cedarloom",
   "name": "CedarLoom",
   "version": "0.1.0",
-  "description": "A sidebar panel and the worker that answers it.",
+  "description": "Shows your CedarLoom bots, open owner questions and run state in Orca's sidebar, and sets up missing bots with one click per bot.",
+  "license": "MIT",
+  "icon": "assets/icon.png",
   "engines": {
     "orca": ">=1.4.246"
   },
@@ -13,7 +15,7 @@
   "contributes": {
     "panels": [
       {
-        "id": "orca-cedarloom",
+        "id": "cedarloom",
         "title": "CedarLoom",
         "icon": "blocks",
         "entry": "src/panel.tsx",
