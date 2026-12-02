@@ -1,33 +1,63 @@
 # orca-cedarloom
 
-An Orca plugin for CedarLoom: it shows the open questions CedarLoom bots ask you and the run state of the repositories you watch, in Orca's sidebar and status bar. It reads them with your signed-in GitHub CLI and changes nothing on GitHub.
+This plugin puts two things in one panel of [Orca](https://github.com/stablyai/orca), an app for running coding agents: the GitHub issues where an AI agent waits for your answer, and whether your repositories' checks pass. It is for people who use Orca and let [CedarLoom](https://github.com/CedarLoom/cedarloom) agents work on their GitHub repositories.
 
-- **Inbox tab**: open issues labeled `cl:needs-human`, newest first, each opening on GitHub.
-- **Runs tab**: per repository the default branch (passing, failing, running), open pull requests with their checks and review decision, and how many issues are labeled `cl:ready-for-agent`. A failing default branch comes first.
-- **Status bar**: the inbox count, in the warning tone while questions are open. Pressing it selects the Inbox tab.
+CedarLoom is a set of plugins for Claude Code. Its agents ask you questions by opening GitHub issues. This plugin only reads from GitHub: it never changes an issue, a pull request or a setting there.
 
 ## Install
 
-```sh
-orca plugin install CedarLoom/orca-cedarloom
-```
+You need:
 
-Orca installs the newest `vX.Y.Z` release tag. The plugin runs its own worker, so Orca asks you to approve it on the first load.
+- Orca 1.4.248 or later.
+- The [GitHub CLI](https://cli.github.com/) (`gh`), signed in once with `gh auth login`.
 
-## Setup
+Then:
 
-1. Install the [GitHub CLI](https://cli.github.com/) and sign in with `gh auth login`.
-2. In Orca's Settings, under Plugins, CedarLoom, list the repositories to watch in **Watched repositories**, one `owner/name` per line (at most 20).
+1. Install the plugin:
 
-The plugin refreshes when Orca starts, when the panel opens, on its Refresh button, when the list changes and every 5 minutes. It only runs these read-only `gh` commands, each with a 20 second timeout and a 2 MiB output cap:
+   ```sh
+   orca plugin install CedarLoom/orca-cedarloom
+   ```
+
+   The plugin runs its own code, so Orca does not install it yet. It prints what the plugin may do and a command to approve it, ending in `--approve` and a code. Read the list, then run that command.
+
+2. In Orca's Settings, under Plugins, CedarLoom, fill in **Watched repositories**: one repository per line, written as `owner/name` (for example `CedarLoom/cedarloom`), at most 20.
+
+## What you see next
+
+The CedarLoom panel in Orca's right sidebar fills in, and a bell with a number appears in the status bar at the bottom of Orca.
+
+- **Inbox tab**: open issues labeled `cl:needs-human`. A CedarLoom agent adds this label when it needs your answer or approval. Newest first; each opens on GitHub.
+- **Runs tab**, for each repository:
+  - whether the latest checks (GitHub Actions runs) on its main branch pass, fail or are still running;
+  - its open pull requests, each with its checks and review state;
+  - how many issues carry `cl:ready-for-agent`, the label that lets an agent start on an issue.
+
+  A repository whose main branch fails comes first.
+- **Status bar**: the number of open questions in the Inbox, in the warning color while any are open. Click it to switch the panel to the Inbox tab.
+
+The plugin reads again when Orca starts, when you open the panel, when you press Refresh, when you change the repository list, and every 5 minutes.
+
+## When something is wrong
+
+| The panel says | Do this |
+| --- | --- |
+| GitHub CLI not found | Install `gh`, sign in with `gh auth login`, then press Refresh. |
+| GitHub CLI signed out | Run `gh auth login` in a terminal, then press Refresh. |
+| GitHub rate limit reached | GitHub limits how often you may ask it. Wait up to an hour, then press Refresh. |
+| Ignored entries | A line in **Watched repositories** is not `owner/name`, or comes after the first 20. Fix or remove it. |
+
+## What the plugin runs
+
+Only these `gh` commands, each stopped after 20 seconds or 2 MiB of output. `<repo>` is a watched repository and `<branch>` its default branch, usually `main`.
 
 | Command | Reads |
 | --- | --- |
-| `gh issue list --repo=<repo> --state=open --label=cl:needs-human --limit=100 --json=number,title,createdAt` | the inbox |
-| `gh issue list --repo=<repo> --state=open --label=cl:ready-for-agent --limit=100 --json=number` | the ready count |
+| `gh issue list --repo=<repo> --state=open --label=cl:needs-human --limit=100 --json=number,title,createdAt` | the Inbox |
+| `gh issue list --repo=<repo> --state=open --label=cl:ready-for-agent --limit=100 --json=number` | the number of issues ready for an agent |
 | `gh pr list --repo=<repo> --state=open --limit=50 --json=number,title,isDraft,reviewDecision,statusCheckRollup` | open pull requests |
-| `gh repo view --json=defaultBranchRef -- <repo>` | the default branch name |
-| `gh run list --repo=<repo> --branch=<branch> --event=push --limit=100 --json=workflowName,status,conclusion,createdAt` | the default branch runs |
+| `gh repo view --json=defaultBranchRef -- <repo>` | the name of the default branch |
+| `gh run list --repo=<repo> --branch=<branch> --event=push --limit=100 --json=workflowName,status,conclusion,createdAt` | the checks on the default branch |
 
 ## Development
 
@@ -36,11 +66,11 @@ npm ci --ignore-scripts
 orca plugin dev load .
 ```
 
-`orca plugin dev load .` loads this folder into Orca as a development plugin. [AGENTS.md](https://github.com/CedarLoom/orca-cedarloom/blob/main/AGENTS.md) lists the checks a change passes.
+The second command loads this folder into Orca as a plugin under development. [AGENTS.md](https://github.com/CedarLoom/orca-cedarloom/blob/main/AGENTS.md) lists the checks a change must pass.
 
 ## Issues
 
-Work is tracked in the [issues](https://github.com/CedarLoom/orca-cedarloom/issues) of this repository.
+Bugs and plans are tracked in the [issues](https://github.com/CedarLoom/orca-cedarloom/issues) of this repository.
 
 ## License
 
