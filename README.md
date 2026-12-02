@@ -4,6 +4,15 @@ This plugin puts two things in one panel of [Orca](https://github.com/stablyai/o
 
 CedarLoom is a set of plugins for Claude Code. Its agents ask you questions by opening GitHub issues. This plugin only reads from GitHub: it never changes an issue, a pull request or a setting there.
 
+## Planned: your bots and their setup
+
+Not built yet; each item is an open issue. Setup changes the bots in your local Orca and the files in their homes (`~/.orca/bots/<name>/`), not GitHub.
+
+- **Bots tab**: your CedarLoom bots, planned and present, with their role, model and effort.
+- **Create missing bots**: role bots and project bots alike. One button starts it, CedarLoom setup offers a Create bot card for every missing bot in one bot chat, and you press Create bot on each: Orca creates a bot only from its owner's press on that bot's card.
+- **Project bot for a repository**: pick a watched repository and create its project bot the same way.
+- **Update all bots**: one click brings every bot's home files, permissions and schedules to the current CedarLoom setup, after showing the diff, with Undo; Orca itself asks before a plugin changes a schedule it did not create. Optionally the update runs on its own when the CedarLoom plugin updates; a change that weakens a permission always waits for your confirmation.
+
 ## Install
 
 You need:
