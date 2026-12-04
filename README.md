@@ -38,11 +38,11 @@ The CedarLoom panel in Orca's right sidebar fills in, and a bell with a number a
 
 - **Inbox tab**: open issues labeled `cl:needs-human`. A CedarLoom agent adds this label when it needs your answer or approval. Newest first; each opens on GitHub.
 - **Runs tab**, for each repository:
-  - whether the latest checks started by a push to its main branch (GitHub Actions runs) pass, fail or are still running;
+  - whether the latest checks started by a push to its default branch (GitHub Actions runs) pass, fail or are still running;
   - its open pull requests, each with its checks and review state;
   - how many issues carry `cl:ready-for-agent`, the label that lets an agent start on an issue.
 
-  A repository whose main branch fails comes first.
+  A repository whose default branch fails comes first.
 - **Status bar**: the number of open questions in the Inbox, in the warning color while any are open. Click it to switch the panel to the Inbox tab.
 
 The plugin reads again when Orca starts, when you open the panel, when you press Refresh, when you change the repository list, and every 5 minutes.
