@@ -38,7 +38,7 @@ The CedarLoom panel in Orca's right sidebar fills in, and a bell with a number a
 
 - **Inbox tab**: open issues labeled `cl:needs-human`. A CedarLoom agent adds this label when it needs your answer or approval. Newest first; each opens on GitHub.
 - **Runs tab**, for each repository:
-  - whether the latest checks (GitHub Actions runs) on its main branch pass, fail or are still running;
+  - whether the latest checks started by a push to its main branch (GitHub Actions runs) pass, fail or are still running;
   - its open pull requests, each with its checks and review state;
   - how many issues carry `cl:ready-for-agent`, the label that lets an agent start on an issue.
 
