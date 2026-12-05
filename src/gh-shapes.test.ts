@@ -6,7 +6,7 @@ import { parseWatchList } from './repositories'
 
 void test('builds the fixed argument shapes', () => {
   assert.deepEqual(buildArgs({ shape: 'inbox', repo: 'example-org/lantern' }), [
-    'issue', 'list', '--repo=example-org/lantern', '--state=open', '--label=cl:needs-human', '--limit=100',
+    'issue', 'list', '--repo=example-org/lantern', '--state=open', '--label=needs-owner', '--limit=100',
     '--json=number,title,createdAt'
   ])
   assert.deepEqual(buildArgs({ shape: 'default-branch', repo: 'example-org/lantern' }), [

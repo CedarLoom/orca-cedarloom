@@ -1,4 +1,4 @@
-// The Inbox tab: open issues labeled cl:needs-human, newest first. Titles are plain text props.
+// The Inbox tab: open issues labeled needs-owner, newest first. Titles are plain text props.
 import { EmptyState, List, ListItem, RelativeTime, Row, Text } from 'orca'
 import { openOnGitHub } from './github-links'
 import type { InboxItem } from './protocol'
@@ -9,7 +9,7 @@ export function InboxTab(props: { items: InboxItem[] }) {
       <EmptyState
         icon="check"
         title="No open questions"
-        description="No open issue is labeled cl:needs-human in the watched repositories."
+        description="No open issue is labeled needs-owner in the watched repositories."
       />
     )
   }

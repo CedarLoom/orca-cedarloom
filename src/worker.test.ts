@@ -11,7 +11,7 @@ const NOW = Date.parse('2026-06-01T12:00:00Z')
 function fakeGh(fail: Record<string, GhFailure> = {}, override: Record<string, string> = {}): { run: GhRunner; seen: string[][] } {
   const seen: string[][] = []
   const answers: Record<string, string> = {
-    'cl:needs-human': '[{"number":7,"title":"Older","createdAt":"2026-05-30T12:00:00Z"},{"number":9,"title":"Newer","createdAt":"2026-05-31T12:00:00Z"}]',
+    'needs-owner': '[{"number":7,"title":"Older","createdAt":"2026-05-30T12:00:00Z"},{"number":9,"title":"Newer","createdAt":"2026-05-31T12:00:00Z"}]',
     'cl:ready-for-agent': '[{"number":1},{"number":2}]',
     pr: '[{"number":5,"title":"A change","isDraft":false,"reviewDecision":"APPROVED","statusCheckRollup":[{"__typename":"CheckRun","status":"COMPLETED","conclusion":"FAILURE"}]}]',
     repo: '{"defaultBranchRef":{"name":"main"}}',
@@ -77,7 +77,7 @@ void test('without repositories it runs no gh at all', async () => {
 
 for (const failure of ['gh-missing', 'signed-out', 'rate-limited'] as const) {
   void test(`${failure} stops the refresh with one state`, async () => {
-    const gh = fakeGh({ 'cl:needs-human': failure })
+    const gh = fakeGh({ 'needs-owner': failure })
     const worker = await mountWith(gh.run, 'example-org/lantern example-org/harbor')
     const snapshot = await worker.request('cedarloom.refresh')
     assert.deepEqual([snapshot.status, snapshot.inbox, snapshot.runs], [failure, [], []])
@@ -104,7 +104,7 @@ void test('a failed call is reported with its repository and code, the rest stil
 })
 
 void test('a failed or capped inbox read marks the count as possibly short', async () => {
-  const failedInbox = await mountWith(fakeGh({ 'cl:needs-human': 'timeout' }).run, 'example-org/lantern')
+  const failedInbox = await mountWith(fakeGh({ 'needs-owner': 'timeout' }).run, 'example-org/lantern')
   assert.deepEqual((await failedInbox.request('cedarloom.refresh')).failures, [{ repo: 'example-org/lantern', part: 'inbox', code: 'timeout' }])
   assert.deepEqual(lastStatusBar(failedInbox), {
     id: 'inbox',
@@ -115,7 +115,7 @@ void test('a failed or capped inbox read marks the count as possibly short', asy
   assert.equal(await failedInbox.command('cedarloom.showInbox'), '0? open questions. The CedarLoom panel in the right sidebar shows them.')
   await failedInbox.deactivate()
   const full = JSON.stringify(Array.from({ length: 100 }, (_, i) => ({ number: i + 1, title: 'Q', createdAt: '2026-05-30T12:00:00Z' })))
-  const capped = await mountWith(fakeGh({}, { 'cl:needs-human': full }).run, 'example-org/lantern')
+  const capped = await mountWith(fakeGh({}, { 'needs-owner': full }).run, 'example-org/lantern')
   assert.deepEqual((await capped.request('cedarloom.refresh')).failures, [{ repo: 'example-org/lantern', part: 'inbox', code: 'capped' }])
   assert.deepEqual(lastStatusBar(capped), {
     id: 'inbox',
@@ -127,7 +127,7 @@ void test('a failed or capped inbox read marks the count as possibly short', asy
 })
 
 void test('the status bar command names an unknown state instead of a zero count', async () => {
-  const worker = await mountWith(fakeGh({ 'cl:needs-human': 'signed-out' }).run, 'example-org/lantern')
+  const worker = await mountWith(fakeGh({ 'needs-owner': 'signed-out' }).run, 'example-org/lantern')
   await worker.request('cedarloom.refresh')
   assert.equal(await worker.command('cedarloom.showInbox'), 'CedarLoom: the GitHub CLI is signed out')
   await worker.deactivate()

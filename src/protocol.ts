@@ -1,6 +1,6 @@
 // The panel <-> worker contract, declared once: src/panel.tsx and src/worker.ts both read it.
 
-/** One open issue labeled `cl:needs-human`. `title` is untrusted text from GitHub. */
+/** One open issue labeled `needs-owner`. `title` is untrusted text from GitHub. */
 export type InboxItem = {
   repo: string
   number: number

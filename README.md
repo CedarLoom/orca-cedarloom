@@ -2,16 +2,7 @@
 
 This plugin puts two things in one panel of [Orca](https://github.com/stablyai/orca), an app for running coding agents: the GitHub issues where an AI agent waits for your answer, and whether your repositories' checks pass. It is for people who use Orca and let [CedarLoom](https://github.com/CedarLoom/cedarloom) agents work on their GitHub repositories.
 
-CedarLoom is a set of plugins for Claude Code. Its agents ask you questions by opening GitHub issues. This plugin only reads from GitHub: it never changes an issue, a pull request or a setting there.
-
-## Planned: your bots and their setup
-
-Not built yet; each item is an open issue. Setup changes the bots in your local Orca and the files in their homes (`~/.orca/bots/<name>/`), not GitHub.
-
-- **Bots tab**: your CedarLoom bots, planned and present, with their role, model and effort.
-- **Create missing bots**: role bots and project bots alike. One button starts it, CedarLoom setup offers a Create bot card for every missing bot in one bot chat, and you press Create bot on each: Orca creates a bot only from its owner's press on that bot's card.
-- **Project bot for a repository**: pick a watched repository and create its project bot the same way.
-- **Update all bots**: one click brings every bot's home files, permissions and schedules to the current CedarLoom setup, after showing the diff, with Undo; Orca itself asks before a plugin changes a schedule it did not create. Optionally the update runs on its own when the CedarLoom plugin updates; a change that weakens a permission always waits for your confirmation.
+CedarLoom is a set of plugins for Claude Code. Its agents put their questions to you on GitHub with the label `needs-owner`. This plugin only reads from GitHub: it never changes an issue, a pull request or a setting there.
 
 ## Install
 
@@ -36,7 +27,7 @@ Then:
 
 The CedarLoom panel in Orca's right sidebar fills in, and a bell with a number appears in the status bar at the bottom of Orca.
 
-- **Inbox tab**: open issues labeled `cl:needs-human`. A CedarLoom agent adds this label when it needs your answer or approval. Newest first; each opens on GitHub.
+- **Inbox tab**: open issues labeled `needs-owner`. A CedarLoom agent adds this label when it needs your answer or approval. Newest first; each opens on GitHub.
 - **Runs tab**, for each repository:
   - whether the latest checks started by a push to its default branch (GitHub Actions runs) pass, fail or are still running;
   - its open pull requests, each with its checks and review state;
@@ -62,7 +53,7 @@ Only these `gh` commands, each stopped after 20 seconds or 2 MiB of output. `<re
 
 | Command | Reads |
 | --- | --- |
-| `gh issue list --repo=<repo> --state=open --label=cl:needs-human --limit=100 --json=number,title,createdAt` | the Inbox |
+| `gh issue list --repo=<repo> --state=open --label=needs-owner --limit=100 --json=number,title,createdAt` | the Inbox |
 | `gh issue list --repo=<repo> --state=open --label=cl:ready-for-agent --limit=100 --json=number` | the number of issues ready for an agent |
 | `gh pr list --repo=<repo> --state=open --limit=50 --json=number,title,isDraft,reviewDecision,statusCheckRollup` | open pull requests |
 | `gh repo view --json=defaultBranchRef -- <repo>` | the name of the default branch |
