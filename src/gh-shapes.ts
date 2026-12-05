@@ -17,7 +17,7 @@ const REPO: Slot = { prefix: '--repo=', param: 'repo' }
 export const ISSUE_LIMIT = 100
 
 const SHAPES = {
-  inbox: ['issue', 'list', REPO, '--state=open', '--label=cl:needs-human', `--limit=${ISSUE_LIMIT}`, '--json=number,title,createdAt'],
+  inbox: ['issue', 'list', REPO, '--state=open', '--label=needs-owner', `--limit=${ISSUE_LIMIT}`, '--json=number,title,createdAt'],
   ready: ['issue', 'list', REPO, '--state=open', '--label=cl:ready-for-agent', `--limit=${ISSUE_LIMIT}`, '--json=number'],
   pulls: ['pr', 'list', REPO, '--state=open', '--limit=50', '--json=number,title,isDraft,reviewDecision,statusCheckRollup'],
   'default-branch': ['repo', 'view', '--json=defaultBranchRef', '--', { prefix: '', param: 'repo' }],
