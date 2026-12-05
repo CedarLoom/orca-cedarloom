@@ -12,7 +12,7 @@ The plugin is an Orca `worker-panel` plugin: `orca-plugin.json` is the manifest,
 - `orca plugin test .`: the panel and worker tests (`src/*.test.ts(x)`).
 - `orca plugin dev load .`: loads this folder into Orca as a development plugin.
 
-CI runs these, actionlint, `reuse lint` and zizmor in the `checks` job of `.github/workflows/checks.yml`.
+CI runs these, actionlint, `reuse lint` and zizmor through `.github/workflows/checks.yml`, which calls `reusable-orca-plugin-checks.yml` of `CedarLoom/.github`; the Node.js and Orca CLI versions are pinned there. The other workflows call that repository too, except Scorecard.
 
 ## Rules
 
@@ -21,7 +21,7 @@ CI runs these, actionlint, `reuse lint` and zizmor in the `checks` job of `.gith
 - Text from GitHub (titles) goes into text props only, never into `Markdown`, a URL or a command line; links are built from the checked repository name and the number.
 - Check scenarios answer the panel's requests themselves (`requests`), so `orca plugin check` never runs `gh`; their data is invented.
 - Pull request titles follow Conventional Commits (`feat:`, `fix:`, `chore:` ...): main is squash-merged and release-please builds the changelog, the `vX.Y.Z` tag and the version in `orca-plugin.json` from them.
-- Every action is pinned to a full commit SHA with its version comment; each job gets the least `permissions` it needs.
+- Every action and reusable workflow is pinned to a full commit SHA with its version comment; each job gets the least `permissions` it needs.
 - No em dashes or emojis in tracked text.
 - Every file is MIT through `REUSE.toml`.
 - Add a test only when it fails with the change reverted, hardcodes its expected values and runs at the layer that owns the behavior. Never test copy, CSS classes, constants, third-party libraries, private state, timing or call counts.
