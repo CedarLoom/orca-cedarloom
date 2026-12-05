@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.0](https://github.com/CedarLoom/orca-cedarloom/compare/v0.1.0...v0.2.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* read the needs-owner label in the Inbox and drop the planned bot features ([#35](https://github.com/CedarLoom/orca-cedarloom/issues/35))
+
+### Features
+
+* read the needs-owner label in the Inbox and drop the planned bot features ([#35](https://github.com/CedarLoom/orca-cedarloom/issues/35)) ([b6b60f4](https://github.com/CedarLoom/orca-cedarloom/commit/b6b60f4d08b5cf5622147a4adae535c362ca59e3))
+
 ## 0.1.0 (2026-12-02)
 
 
