@@ -153,7 +153,7 @@ function fakeClaude(version: string): { claude: ClaudeRunner; seen: string[][] }
   return { claude, seen }
 }
 
-const SKILL_DOCTOR = ['-p', '/skill-doctor', '--no-session-persistence', '--permission-mode', 'plan']
+const SKILL_DOCTOR = ['-p', '/skill-doctor', '--no-session-persistence', '--permission-mode', 'plan', '--settings', '{"disableAllHooks":true}']
 const RAN = { failure: null, exitStatus: 0, output: SKILL_DOCTOR.join(' ') }
 
 const SKILL_DOCTOR_CASES = [

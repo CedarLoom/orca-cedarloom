@@ -51,7 +51,7 @@ export function MaintenanceTab() {
   const busy = run?.running === true
   return (
     <Stack gap="md">
-      <Text muted size="xs">Both doctors only read: they apply no fix and change no file.</Text>
+      <Text muted size="xs">Both doctors apply no fix and edit none of your files. Claude Code still writes its own files, such as its plan file.</Text>
       <Row gap="sm" wrap>
         <Button icon="wrench" disabled={busy} onPress={() => runDoctor('claude')}>Run Claude Code doctor</Button>
         <Button icon="terminal" disabled={busy} onPress={() => runDoctor('skills')}>
