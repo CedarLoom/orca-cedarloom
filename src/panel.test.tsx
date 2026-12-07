@@ -76,3 +76,21 @@ void test('the Runs tab puts a failing default branch first, in the danger tone'
   assert.match(boxes[0]?.text ?? '', /example-org\/harbor/)
   await view.unmount()
 })
+
+void test('a failed doctor shows its exit status and its output as text', async () => {
+  const output = '<b>bold</b> **not markdown**'
+  const host = mockHost({
+    requests: {
+      'cedarloom.snapshot': state('ok'),
+      'cedarloom.refresh': state('ok'),
+      'cedarloom.doctor': (name) => ({ failure: name === 'skills' ? 'failed' : null, exitStatus: 2, output })
+    },
+    storage: { tab: 'maintenance' }
+  })
+  const view = await mount(panel, { host })
+  await view.press({ type: 'Button', text: /skill doctor/ })
+  assert.match(view.find({ type: 'Callout' })?.text ?? '', /Exit status: 2/)
+  assert.equal(view.find({ type: 'CodeView' })?.props['code'], output)
+  assert.equal(view.findAll({ type: 'Markdown' }).length, 0)
+  await view.unmount()
+})

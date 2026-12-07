@@ -20,6 +20,7 @@ const partial: Snapshot = {
 export default defineCheck({
   inbox: { requests: answers(normal), storage: { tab: 'inbox' } },
   runs: { requests: answers(normal), storage: { tab: 'runs' } },
+  maintenance: { requests: answers(normal), storage: { tab: 'maintenance' } },
   empty: { requests: answers(stateSnapshot('no-repos')) },
   'signed-out': { requests: answers(stateSnapshot('signed-out')) },
   'gh-missing': { requests: answers(stateSnapshot('gh-missing')) },

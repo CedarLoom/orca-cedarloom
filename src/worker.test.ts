@@ -1,6 +1,7 @@
 // The worker over a fake gh: what each state gives the panels and the status bar item.
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import type { OrcaWorkerApi } from 'orca/worker'
+import type { ClaudeRunner } from './claude-doctor'
 import type { GhFailure, GhResult, GhRunner } from './gh-runner'
 import { isAllowed } from './gh-shapes'
 import { start } from './worker'
@@ -29,9 +30,11 @@ function fakeGh(fail: Record<string, GhFailure> = {}, override: Record<string, s
   return { run, seen }
 }
 
-async function mountWith(gh: GhRunner, repositories: string, tab = 'runs') {
+const noClaude: ClaudeRunner = () => Promise.reject(new Error('claude must not run'))
+
+async function mountWith(gh: GhRunner, repositories: string, tab = 'runs', claude = noClaude) {
   const host = mockHost({ settings: { repositories }, storage: { tab } })
-  const main = { default: (orca: OrcaWorkerApi) => start(orca, { run: gh, now: () => NOW, every: () => () => undefined }) }
+  const main = { default: (orca: OrcaWorkerApi) => start(orca, { run: gh, claude, now: () => NOW, every: () => () => undefined }) }
   return mountWorker(main, { host, commands: ['cedarloom.showInbox'] })
 }
 
@@ -137,5 +140,41 @@ void test('the status bar command selects the Inbox tab', async () => {
   const worker = await mountWith(fakeGh().run, 'example-org/lantern')
   await worker.command('cedarloom.showInbox')
   assert.equal(worker.host.data().storage['tab'], 'inbox')
+  await worker.deactivate()
+})
+
+/** claude answers `--version` with `version` and every other call with its arguments. */
+function fakeClaude(version: string): { claude: ClaudeRunner; seen: string[][] } {
+  const seen: string[][] = []
+  const claude: ClaudeRunner = async (args) => {
+    seen.push([...args])
+    return { failure: null, exitStatus: 0, output: args[0] === '--version' ? version : args.join(' ') }
+  }
+  return { claude, seen }
+}
+
+const SKILL_DOCTOR_CASES = [
+  ['2.1.251 (Claude Code)', { failure: 'too_old', exitStatus: null, output: '2.1.251 (Claude Code)' }, [['--version']]],
+  ['2.1.252 (Claude Code)', { failure: null, exitStatus: 0, output: '-p /skill-doctor' }, [['--version'], ['-p', '/skill-doctor']]],
+  ['2.2.0 (Claude Code)', { failure: null, exitStatus: 0, output: '-p /skill-doctor' }, [['--version'], ['-p', '/skill-doctor']]],
+  ['1.9.999 (Claude Code)', { failure: 'too_old', exitStatus: null, output: '1.9.999 (Claude Code)' }, [['--version']]]
+] as const
+
+for (const [version, result, calls] of SKILL_DOCTOR_CASES) {
+  void test(`the skill doctor on Claude Code ${version} needs 2.1.252 or later`, async () => {
+    const fake = fakeClaude(version)
+    const worker = await mountWith(fakeGh().run, '', 'runs', fake.claude)
+    assert.deepEqual(await worker.request('cedarloom.doctor', 'skills'), result)
+    assert.deepEqual(fake.seen, calls)
+    await worker.deactivate()
+  })
+}
+
+void test('the Claude Code doctor runs claude doctor; an unknown doctor runs nothing', async () => {
+  const fake = fakeClaude('2.1.300 (Claude Code)')
+  const worker = await mountWith(fakeGh().run, '', 'runs', fake.claude)
+  assert.deepEqual(await worker.request('cedarloom.doctor', 'claude'), { failure: null, exitStatus: 0, output: 'doctor' })
+  await assert.rejects(worker.request('cedarloom.doctor', JSON.parse('"doctor --fix"')), (error) => error instanceof Error && 'code' in error && error.code === 'invalid_params')
+  assert.deepEqual(fake.seen, [['doctor']])
   await worker.deactivate()
 })

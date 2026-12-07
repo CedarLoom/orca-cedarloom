@@ -1,4 +1,5 @@
-// The CedarLoom panel: an Inbox tab and a Runs tab over the snapshot the worker reads with gh.
+// The CedarLoom panel: an Inbox tab and a Runs tab over the snapshot the worker reads with gh,
+// and a Maintenance tab that runs Claude Code's doctors.
 // No build step: Orca strips the types and compiles the JSX when the panel loads.
 import {
   atom,
@@ -17,7 +18,9 @@ import {
   Text,
   type PanelContext
 } from 'orca'
+import { errorCode } from './host-errors'
 import { InboxTab } from './inbox-tab'
+import { MaintenanceTab } from './maintenance-tab'
 import type { Snapshot } from './protocol'
 import { RunsTab } from './runs-tab'
 
@@ -27,11 +30,6 @@ const refreshing = atom(false)
 const requestError = atom<string | null>(null)
 /** In the plugin's storage, so the status bar item's command can pick the Inbox tab. */
 const tab = atom('tab', 'inbox', { persist: 'storage' })
-
-function errorCode(error: unknown): string {
-  const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
-  return typeof code === 'string' ? code : 'action_failed'
-}
 
 async function refreshNow(): Promise<void> {
   set(refreshing, true)
@@ -123,6 +121,9 @@ function Body(props: { state: Snapshot }) {
       </Tab>
       <Tab value="runs" label="Runs" icon="activity">
         <RunsTab runs={state.runs} />
+      </Tab>
+      <Tab value="maintenance" label="Maintenance" icon="wrench">
+        <MaintenanceTab />
       </Tab>
     </Tabs>
   )
