@@ -34,9 +34,9 @@ The CedarLoom panel in Orca's right sidebar fills in, and a bell with a number a
   - how many issues carry `cl:ready-for-agent`, the label that lets an agent start on an issue.
 
   A repository whose default branch fails comes first.
-- **Maintenance tab**: two buttons that run Claude Code's own diagnostics and show their text output. They need [Claude Code](https://code.claude.com/docs/en/cli-reference) (`claude`) on this machine and change no file.
+- **Maintenance tab** (below the notices while GitHub cannot be read): two buttons that run Claude Code's own diagnostics and show their text output. They need [Claude Code](https://code.claude.com/docs/en/cli-reference) (`claude`) on this machine and change no file.
   - **Run Claude Code doctor** runs `claude doctor`: the installation, settings and connectivity checks. It starts no Claude Code session.
-  - **Run skill doctor** runs `claude -p "/skill-doctor"`: which skills load, what they cost and which go unused. It starts a non-interactive Claude Code run and needs Claude Code 2.1.252 or later.
+  - **Run skill doctor** runs `claude -p "/skill-doctor"` in plan mode, without saving a transcript: which skills load, what they cost and which go unused. It starts a non-interactive Claude Code run and needs Claude Code 2.1.252 or later.
 - **Status bar**: the number of open questions in the Inbox, in the warning color while any are open. Click it to switch the panel to the Inbox tab.
 
 The plugin reads again when Orca starts, when you open the panel, when you press Refresh, when you change the repository list, and every 5 minutes.
@@ -67,7 +67,7 @@ On a click in the Maintenance tab, and only then, these `claude` commands run in
 | Command | Shows |
 | --- | --- |
 | `claude doctor` | Claude Code's installation and settings diagnostics |
-| `claude --version`, then `claude -p /skill-doctor` | the skill doctor's report, if Claude Code is 2.1.252 or later |
+| `claude --version`, then `claude -p /skill-doctor --no-session-persistence --permission-mode plan` | the skill doctor's report, if Claude Code is 2.1.252 or later |
 
 ## Development
 

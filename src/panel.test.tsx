@@ -42,6 +42,8 @@ for (const [status, tone] of [['gh-missing', 'danger'], ['signed-out', 'warning'
     const view = await mountWith(state(status))
     assert.deepEqual(view.findAll({ type: 'Callout' }).map((c) => c.props['tone']), [tone])
     assert.equal(view.find({ type: 'Tabs' }), null)
+    // The doctors need no GitHub, so they stay in reach.
+    assert.notEqual(view.find({ type: 'Button', text: /skill doctor/ }), null)
     await view.unmount()
   })
 }

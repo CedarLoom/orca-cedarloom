@@ -136,6 +136,8 @@ export default function Panel() {
       <Header state={state} />
       <Notices state={state} />
       <Body state={state} />
+      {/* The doctors need no GitHub: without the tabs they show here. */}
+      {state.status === 'ok' || state.status === 'not-loaded' ? null : <MaintenanceTab />}
     </Stack>
   )
 }

@@ -84,6 +84,26 @@ function createRefresher(orca: OrcaWorkerApi, deps: WorkerDeps, onError: (error:
   return { latest: () => latest, refresh: begin, invalidate }
 }
 
+function hostError(code: string): Error {
+  return Object.assign(new Error(code), { code })
+}
+
+/** One doctor at a time: the skill doctor is a Claude Code run, so a second click must not start
+ *  another. A closed panel or a timed-out request stops the process. */
+function handleDoctor(orca: OrcaWorkerApi, claude: ClaudeRunner): void {
+  let busy = false
+  orca.panels.handle('cedarloom.doctor', async (name, { signal }) => {
+    if (!isDoctorName(name)) throw hostError('invalid_params')
+    if (busy) throw hostError('conflict')
+    busy = true
+    try {
+      return await runDoctor(name, claude, signal)
+    } finally {
+      busy = false
+    }
+  })
+}
+
 export function start(orca: OrcaWorkerApi, deps: WorkerDeps): void {
   const onError = (error: unknown): void => orca.log(`refresh failed: ${String(error)}`)
   const refresher = createRefresher(orca, deps, onError)
@@ -92,10 +112,7 @@ export function start(orca: OrcaWorkerApi, deps: WorkerDeps): void {
   }
   orca.panels.handle('cedarloom.snapshot', () => refresher.latest())
   orca.panels.handle('cedarloom.refresh', () => refresher.refresh())
-  orca.panels.handle('cedarloom.doctor', (name) => {
-    if (!isDoctorName(name)) throw Object.assign(new Error('unknown doctor'), { code: 'invalid_params' })
-    return runDoctor(name, deps.claude)
-  })
+  handleDoctor(orca, deps.claude)
   orca.commands.register('cedarloom.showInbox', async () => {
     await orca.storage.set(TAB_KEY, 'inbox')
     const latest = refresher.latest()

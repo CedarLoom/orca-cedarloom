@@ -153,15 +153,19 @@ function fakeClaude(version: string): { claude: ClaudeRunner; seen: string[][] }
   return { claude, seen }
 }
 
+const SKILL_DOCTOR = ['-p', '/skill-doctor', '--no-session-persistence', '--permission-mode', 'plan']
+const RAN = { failure: null, exitStatus: 0, output: SKILL_DOCTOR.join(' ') }
+
 const SKILL_DOCTOR_CASES = [
   ['2.1.251 (Claude Code)', { failure: 'too_old', exitStatus: null, output: '2.1.251 (Claude Code)' }, [['--version']]],
-  ['2.1.252 (Claude Code)', { failure: null, exitStatus: 0, output: '-p /skill-doctor' }, [['--version'], ['-p', '/skill-doctor']]],
-  ['2.2.0 (Claude Code)', { failure: null, exitStatus: 0, output: '-p /skill-doctor' }, [['--version'], ['-p', '/skill-doctor']]],
-  ['1.9.999 (Claude Code)', { failure: 'too_old', exitStatus: null, output: '1.9.999 (Claude Code)' }, [['--version']]]
+  ['2.1.252 (Claude Code)', RAN, [['--version'], SKILL_DOCTOR]],
+  ['2.2.0 (Claude Code)', RAN, [['--version'], SKILL_DOCTOR]],
+  ['1.9.999 (Claude Code)', { failure: 'too_old', exitStatus: null, output: '1.9.999 (Claude Code)' }, [['--version']]],
+  ['Claude Code 3.0.0', { failure: 'failed', exitStatus: 0, output: 'Claude Code 3.0.0' }, [['--version']]]
 ] as const
 
 for (const [version, result, calls] of SKILL_DOCTOR_CASES) {
-  void test(`the skill doctor on Claude Code ${version} needs 2.1.252 or later`, async () => {
+  void test(`the skill doctor runs only after the version check (${version})`, async () => {
     const fake = fakeClaude(version)
     const worker = await mountWith(fakeGh().run, '', 'runs', fake.claude)
     assert.deepEqual(await worker.request('cedarloom.doctor', 'skills'), result)
@@ -176,5 +180,23 @@ void test('the Claude Code doctor runs claude doctor; an unknown doctor runs not
   assert.deepEqual(await worker.request('cedarloom.doctor', 'claude'), { failure: null, exitStatus: 0, output: 'doctor' })
   await assert.rejects(worker.request('cedarloom.doctor', JSON.parse('"doctor --fix"')), (error) => error instanceof Error && 'code' in error && error.code === 'invalid_params')
   assert.deepEqual(fake.seen, [['doctor']])
+  await worker.deactivate()
+})
+
+void test('a second doctor request during a run is refused', async () => {
+  // The first run waits until the test ends it; any later one would answer at once.
+  const pending: (() => void)[] = []
+  const claude: ClaudeRunner = (args) => {
+    const result = { failure: null, exitStatus: 0, output: args.join(' ') }
+    if (pending.length > 0) return Promise.resolve(result)
+    return new Promise((resolve) => {
+      pending.push(() => resolve(result))
+    })
+  }
+  const worker = await mountWith(fakeGh().run, '', 'runs', claude)
+  const first = worker.request('cedarloom.doctor', 'claude')
+  await assert.rejects(worker.request('cedarloom.doctor', 'claude'), (error) => error instanceof Error && 'code' in error && error.code === 'conflict')
+  pending.forEach((finish) => finish())
+  assert.deepEqual(await first, { failure: null, exitStatus: 0, output: 'doctor' })
   await worker.deactivate()
 })
