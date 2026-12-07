@@ -1,6 +1,6 @@
 # AGENTS.md
 
-The plugin is an Orca `worker-panel` plugin: `orca-plugin.json` is the manifest, `src/panel.tsx` the panel (with `src/inbox-tab.tsx` and `src/runs-tab.tsx`), `src/worker.ts` the worker and `src/protocol.ts` the contract between them. The worker reads GitHub through `gh`: `src/gh-shapes.ts` holds the allowed argument shapes, `src/gh-runner.ts` runs them, `src/github-data.ts` parses the output and `src/refresh.ts` builds one snapshot. `src/sample-data.ts` is invented data for `src/panel.check.ts`. Orca transpiles the sources when it loads them: there is no build step.
+The plugin is an Orca `worker-panel` plugin: `orca-plugin.json` is the manifest, `src/panel.tsx` the panel (with `src/inbox-tab.tsx`, `src/runs-tab.tsx` and `src/maintenance-tab.tsx`), `src/worker.ts` the worker and `src/protocol.ts` the contract between them. The worker reads GitHub through `gh`: `src/gh-shapes.ts` holds the allowed argument shapes, `src/gh-runner.ts` runs them, `src/github-data.ts` parses the output and `src/refresh.ts` builds one snapshot. `src/claude-doctor.ts` runs Claude Code's doctors on a click in the Maintenance tab. `src/sample-data.ts` is invented data for `src/panel.check.ts`. Orca transpiles the sources when it loads them: there is no build step.
 
 ## Commands
 
@@ -17,7 +17,7 @@ CI runs these, actionlint, `reuse lint` and zizmor through `.github/workflows/ch
 ## Rules
 
 - The manifest declares only the capabilities a feature uses; a new capability names its reason in the pull request.
-- The worker only reads: `gh` runs through `execFile` with an argument array that `isAllowed` in `src/gh-shapes.ts` accepts, never through a shell, and nothing writes to GitHub. A new `gh` call adds a shape there and a test in `src/gh-shapes.test.ts`.
+- The worker only reads: `gh` runs through `execFile` with an argument array that `isAllowed` in `src/gh-shapes.ts` accepts, never through a shell, and nothing writes to GitHub. A new `gh` call adds a shape there and a test in `src/gh-shapes.test.ts`. `claude` runs through `spawn`, also never through a shell, only with the fixed argument arrays in `src/claude-doctor.ts`, and only on a click.
 - Text from GitHub (titles) goes into text props only, never into `Markdown`, a URL or a command line; links are built from the checked repository name and the number.
 - Check scenarios answer the panel's requests themselves (`requests`), so `orca plugin check` never runs `gh`; their data is invented.
 - Pull request titles follow Conventional Commits (`feat:`, `fix:`, `chore:` ...): main is squash-merged and release-please builds the changelog, the `vX.Y.Z` tag and the version in `orca-plugin.json` from them.
