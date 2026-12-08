@@ -37,7 +37,7 @@ The CedarLoom panel in Orca's right sidebar fills in, and a bell with a number a
 - **Maintenance tab** (below the notices while GitHub cannot be read): three buttons that run diagnostics and show their text output. The first two need [Claude Code](https://code.claude.com/docs/en/cli-reference) (`claude`) on this machine, the third the CedarLoom command line (`cedarloom`). They apply no fix and edit none of your files; Claude Code still writes its own files, such as its plan file under `~/.claude/plans/` (or the `plansDirectory` you set).
   - **Run Claude Code doctor** runs `claude doctor`: the installation, settings and connectivity checks. It starts no Claude Code session.
   - **Run skill doctor** runs `claude -p "/skill-doctor"` in plan mode, without saving a transcript and with your hooks turned off (hooks from managed settings still run): which skills load, what they cost and which go unused. It starts a non-interactive Claude Code run and needs Claude Code 2.1.252 or later.
-  - **Run CedarLoom doctor** runs `cedarloom doctor`: one `ok` or `FAIL` line each for the installed plugin, the gh login, the machine config, the repository rulesets and the watcher. Install the command with `npm install --global @cedarloom/cli`.
+  - **Run CedarLoom doctor** runs `cedarloom doctor`: one line per check of your CedarLoom setup, such as the installed plugin, the gh login, the machine config, the repository rulesets and the watcher. Install the command with `npm install --global @cedarloom/cli`.
 - **Status bar**: the number of open questions in the Inbox, in the warning color while any are open. Click it to switch the panel to the Inbox tab.
 
 The plugin reads again when Orca starts, when you open the panel, when you press Refresh, when you change the repository list, and every 5 minutes.
@@ -69,7 +69,7 @@ On a click in the Maintenance tab, and only then, these `claude` and `cedarloom`
 | --- | --- |
 | `claude doctor` | Claude Code's installation and settings diagnostics |
 | `claude --version`, then `claude -p /skill-doctor --no-session-persistence --permission-mode plan --settings '{"disableAllHooks":true}'` | the skill doctor's report, if Claude Code is 2.1.252 or later |
-| `cedarloom doctor` | CedarLoom's checks of the plugin, gh login, machine config, rulesets and watcher |
+| `cedarloom doctor` | CedarLoom's checks of your setup, one line per check |
 
 ## Development
 

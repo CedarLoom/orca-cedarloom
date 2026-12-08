@@ -1,5 +1,5 @@
 // The CedarLoom panel: an Inbox tab and a Runs tab over the snapshot the worker reads with gh,
-// and a Maintenance tab that runs Claude Code's doctors.
+// and a Maintenance tab that runs Claude Code's doctors and `cedarloom doctor`.
 // No build step: Orca strips the types and compiles the JSX when the panel loads.
 import {
   atom,

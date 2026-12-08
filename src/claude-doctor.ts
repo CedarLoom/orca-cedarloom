@@ -47,6 +47,7 @@ const ENV = { ...process.env, NO_COLOR: '1' }
 export const runCommand: DoctorRunner = (command, args, signal) =>
   new Promise((resolve) => {
     // `claude doctor` reads the settings of its working directory without a trust prompt.
+    // shortcut: without a shell, Windows cannot start npm's `cedarloom.cmd` shim; resolve the shim's target if Windows needs it.
     const child = spawn(command, [...args], { cwd: homedir(), env: ENV, windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'] })
     const chunks: Buffer[] = []
     let bytes = 0
