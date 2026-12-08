@@ -1,29 +1,34 @@
-// Runs Claude Code's read-only diagnostics on click: `claude doctor` and the skill doctor.
+// Runs read-only diagnostics on click: `claude doctor`, the skill doctor and `cedarloom doctor`.
 // Fixed argument arrays (spawn, never a shell), a timeout, an output cap, the home folder.
 import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import { StringDecoder } from 'node:string_decoder'
 import type { DoctorFailure, DoctorName, DoctorResult } from './protocol'
 
-/** Per claude call: the skill doctor makes two, and a panel request may take at most 120 s. */
+/** Per call: the skill doctor makes two, and a panel request may take at most 120 s. */
 export const DOCTOR_TIMEOUT_MS = 55_000
 export const MAX_DOCTOR_OUTPUT_BYTES = 128 * 1024
 
+type DoctorCommand = 'claude' | 'cedarloom'
+
 const DOCTORS = {
   claude: ['doctor'],
+  cedarloom: ['doctor'],
   // Plan mode, no transcript and no hooks (managed hooks still run): the model edits no file, but
   // Claude Code still writes its own files, such as the plan file.
   skills: ['-p', '/skill-doctor', '--no-session-persistence', '--permission-mode', 'plan', '--settings', '{"disableAllHooks":true}']
 } as const satisfies Record<DoctorName, readonly string[]>
 
+const MISSING = { claude: 'claude-missing', cedarloom: 'cedarloom-missing' } as const satisfies Record<DoctorCommand, DoctorFailure>
+
 /** The first Claude Code release with the skill doctor; an older `-p` might send the text to the model. */
 const SKILL_DOCTOR_SINCE = [2, 1, 252]
 
-/** What the worker calls to run claude; tests pass their own. `signal` stops the process. */
-export type ClaudeRunner = (args: readonly string[], signal: AbortSignal) => Promise<DoctorResult>
+/** What the worker calls to run a doctor command; tests pass their own. `signal` stops the process. */
+export type DoctorRunner = (command: DoctorCommand, args: readonly string[], signal: AbortSignal) => Promise<DoctorResult>
 
 export function isDoctorName(value: unknown): value is DoctorName {
-  return value === 'claude' || value === 'skills'
+  return value === 'claude' || value === 'skills' || value === 'cedarloom'
 }
 
 /** The version in `claude --version` output, or null when it does not start with one. */
@@ -39,10 +44,10 @@ function isAtLeast(version: readonly number[], since: readonly number[]): boolea
 
 const ENV = { ...process.env, NO_COLOR: '1' }
 
-export const runClaude: ClaudeRunner = (args, signal) =>
+export const runCommand: DoctorRunner = (command, args, signal) =>
   new Promise((resolve) => {
     // `claude doctor` reads the settings of its working directory without a trust prompt.
-    const child = spawn('claude', [...args], { cwd: homedir(), env: ENV, windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(command, [...args], { cwd: homedir(), env: ENV, windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'] })
     const chunks: Buffer[] = []
     let bytes = 0
     let failure: DoctorFailure | null = null
@@ -67,7 +72,7 @@ export const runClaude: ClaudeRunner = (args, signal) =>
     child.stdout.on('data', collect)
     child.stderr.on('data', collect)
     child.on('error', (error: NodeJS.ErrnoException) => {
-      failure ??= error.code === 'ENOENT' ? 'claude-missing' : 'failed'
+      failure ??= error.code === 'ENOENT' ? MISSING[command] : 'failed'
     })
     // Settles only once the process is gone, so the worker's one-run guard holds until then.
     child.on('close', (code) => {
@@ -79,13 +84,13 @@ export const runClaude: ClaudeRunner = (args, signal) =>
     })
   })
 
-export async function runDoctor(name: DoctorName, run: ClaudeRunner, signal: AbortSignal): Promise<DoctorResult> {
+export async function runDoctor(name: DoctorName, run: DoctorRunner, signal: AbortSignal): Promise<DoctorResult> {
   if (name === 'skills') {
-    const result = await run(['--version'], signal)
+    const result = await run('claude', ['--version'], signal)
     if (result.failure !== null) return result
     const version = versionOf(result.output)
     if (version === null) return { ...result, failure: 'failed' }
     if (!isAtLeast(version, SKILL_DOCTOR_SINCE)) return { ...result, failure: 'too_old', exitStatus: null }
   }
-  return run(DOCTORS[name], signal)
+  return run(name === 'cedarloom' ? 'cedarloom' : 'claude', DOCTORS[name], signal)
 }

@@ -1,7 +1,7 @@
 // The worker over a fake gh: what each state gives the panels and the status bar item.
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import type { OrcaWorkerApi } from 'orca/worker'
-import type { ClaudeRunner } from './claude-doctor'
+import type { DoctorRunner } from './claude-doctor'
 import type { GhFailure, GhResult, GhRunner } from './gh-runner'
 import { isAllowed } from './gh-shapes'
 import { start } from './worker'
@@ -30,11 +30,11 @@ function fakeGh(fail: Record<string, GhFailure> = {}, override: Record<string, s
   return { run, seen }
 }
 
-const noClaude: ClaudeRunner = () => Promise.reject(new Error('claude must not run'))
+const noClaude: DoctorRunner = () => Promise.reject(new Error('claude must not run'))
 
 async function mountWith(gh: GhRunner, repositories: string, tab = 'runs', claude = noClaude) {
   const host = mockHost({ settings: { repositories }, storage: { tab } })
-  const main = { default: (orca: OrcaWorkerApi) => start(orca, { run: gh, claude, now: () => NOW, every: () => () => undefined }) }
+  const main = { default: (orca: OrcaWorkerApi) => start(orca, { run: gh, doctor: claude, now: () => NOW, every: () => () => undefined }) }
   return mountWorker(main, { host, commands: ['cedarloom.showInbox'] })
 }
 
@@ -144,10 +144,10 @@ void test('the status bar command selects the Inbox tab', async () => {
 })
 
 /** claude answers `--version` with `version` and every other call with its arguments. */
-function fakeClaude(version: string): { claude: ClaudeRunner; seen: string[][] } {
+function fakeClaude(version: string): { claude: DoctorRunner; seen: string[][] } {
   const seen: string[][] = []
-  const claude: ClaudeRunner = async (args) => {
-    seen.push([...args])
+  const claude: DoctorRunner = async (command, args) => {
+    seen.push([command, ...args])
     return { failure: null, exitStatus: 0, output: args[0] === '--version' ? version : args.join(' ') }
   }
   return { claude, seen }
@@ -157,11 +157,11 @@ const SKILL_DOCTOR = ['-p', '/skill-doctor', '--no-session-persistence', '--perm
 const RAN = { failure: null, exitStatus: 0, output: SKILL_DOCTOR.join(' ') }
 
 const SKILL_DOCTOR_CASES = [
-  ['2.1.251 (Claude Code)', { failure: 'too_old', exitStatus: null, output: '2.1.251 (Claude Code)' }, [['--version']]],
-  ['2.1.252 (Claude Code)', RAN, [['--version'], SKILL_DOCTOR]],
-  ['2.2.0 (Claude Code)', RAN, [['--version'], SKILL_DOCTOR]],
-  ['1.9.999 (Claude Code)', { failure: 'too_old', exitStatus: null, output: '1.9.999 (Claude Code)' }, [['--version']]],
-  ['Claude Code 3.0.0', { failure: 'failed', exitStatus: 0, output: 'Claude Code 3.0.0' }, [['--version']]]
+  ['2.1.251 (Claude Code)', { failure: 'too_old', exitStatus: null, output: '2.1.251 (Claude Code)' }, [['claude', '--version']]],
+  ['2.1.252 (Claude Code)', RAN, [['claude', '--version'], ['claude', ...SKILL_DOCTOR]]],
+  ['2.2.0 (Claude Code)', RAN, [['claude', '--version'], ['claude', ...SKILL_DOCTOR]]],
+  ['1.9.999 (Claude Code)', { failure: 'too_old', exitStatus: null, output: '1.9.999 (Claude Code)' }, [['claude', '--version']]],
+  ['Claude Code 3.0.0', { failure: 'failed', exitStatus: 0, output: 'Claude Code 3.0.0' }, [['claude', '--version']]]
 ] as const
 
 for (const [version, result, calls] of SKILL_DOCTOR_CASES) {
@@ -179,14 +179,22 @@ void test('the Claude Code doctor runs claude doctor; an unknown doctor runs not
   const worker = await mountWith(fakeGh().run, '', 'runs', fake.claude)
   assert.deepEqual(await worker.request('cedarloom.doctor', 'claude'), { failure: null, exitStatus: 0, output: 'doctor' })
   await assert.rejects(worker.request('cedarloom.doctor', JSON.parse('"doctor --fix"')), (error) => error instanceof Error && 'code' in error && error.code === 'invalid_params')
-  assert.deepEqual(fake.seen, [['doctor']])
+  assert.deepEqual(fake.seen, [['claude', 'doctor']])
+  await worker.deactivate()
+})
+
+void test('the CedarLoom doctor runs cedarloom doctor', async () => {
+  const fake = fakeClaude('2.1.300 (Claude Code)')
+  const worker = await mountWith(fakeGh().run, '', 'runs', fake.claude)
+  assert.deepEqual(await worker.request('cedarloom.doctor', 'cedarloom'), { failure: null, exitStatus: 0, output: 'doctor' })
+  assert.deepEqual(fake.seen, [['cedarloom', 'doctor']])
   await worker.deactivate()
 })
 
 void test('a second doctor request during a run is refused', async () => {
   // The first run waits until the test ends it; any later one would answer at once.
   const pending: (() => void)[] = []
-  const claude: ClaudeRunner = (args) => {
+  const claude: DoctorRunner = (_command, args) => {
     const result = { failure: null, exitStatus: 0, output: args.join(' ') }
     if (pending.length > 0) return Promise.resolve(result)
     return new Promise((resolve) => {
