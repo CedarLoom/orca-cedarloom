@@ -1,9 +1,9 @@
 // The plugin's worker. With a status bar item, Orca keeps it running while the plugin is enabled:
 // it refreshes on start, every 5 minutes, when the repositories setting changes and when a panel
 // asks. It only reads: gh list and view calls, the plugin's own settings and storage, and
-// Claude Code's doctors when a panel asks for one.
+// the doctors (claude, cedarloom) when a panel asks for one.
 import type { OrcaWorkerApi } from 'orca/worker'
-import { isDoctorName, runClaude, runDoctor, type ClaudeRunner } from './claude-doctor'
+import { isDoctorName, runCommand, runDoctor, type DoctorRunner } from './claude-doctor'
 import { runGh, type GhRunner } from './gh-runner'
 import type { Snapshot } from './protocol'
 import { emptySnapshot, refresh } from './refresh'
@@ -16,10 +16,10 @@ export const REPOS_SETTING = 'repositories'
 export const TAB_KEY = 'tab'
 const STATUS_ITEM = 'inbox'
 
-/** Time, timers, gh and claude come in from outside, so tests run the worker without them. */
+/** Time, timers, gh and the doctor commands come in from outside, so tests run the worker without them. */
 export type WorkerDeps = {
   run: GhRunner
-  claude: ClaudeRunner
+  doctor: DoctorRunner
   now: () => number
   every: (tick: () => void, ms: number) => () => void
 }
@@ -90,14 +90,14 @@ function hostError(code: string): Error {
 
 /** One doctor at a time: the skill doctor is a Claude Code run, so a second click must not start
  *  another. A closed panel or a timed-out request stops the process. */
-function handleDoctor(orca: OrcaWorkerApi, claude: ClaudeRunner): void {
+function handleDoctor(orca: OrcaWorkerApi, doctor: DoctorRunner): void {
   let busy = false
   orca.panels.handle('cedarloom.doctor', async (name, { signal }) => {
     if (!isDoctorName(name)) throw hostError('invalid_params')
     if (busy) throw hostError('conflict')
     busy = true
     try {
-      return await runDoctor(name, claude, signal)
+      return await runDoctor(name, doctor, signal)
     } finally {
       busy = false
     }
@@ -112,7 +112,7 @@ export function start(orca: OrcaWorkerApi, deps: WorkerDeps): void {
   }
   orca.panels.handle('cedarloom.snapshot', () => refresher.latest())
   orca.panels.handle('cedarloom.refresh', () => refresher.refresh())
-  handleDoctor(orca, deps.claude)
+  handleDoctor(orca, deps.doctor)
   orca.commands.register('cedarloom.showInbox', async () => {
     await orca.storage.set(TAB_KEY, 'inbox')
     const latest = refresher.latest()
@@ -130,7 +130,7 @@ export function start(orca: OrcaWorkerApi, deps: WorkerDeps): void {
 export default function activate(orca: OrcaWorkerApi): void {
   start(orca, {
     run: runGh,
-    claude: runClaude,
+    doctor: runCommand,
     now: Date.now,
     every: (tick, ms) => {
       const timer = setInterval(tick, ms)

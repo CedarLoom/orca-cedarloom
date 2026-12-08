@@ -51,11 +51,12 @@ export type Snapshot = {
   failures: RepoFailure[]
 }
 
-/** `claude`: `claude doctor`. `skills`: `claude -p "/skill-doctor"`, a Claude Code run. */
-export type DoctorName = 'claude' | 'skills'
+/** `claude`: `claude doctor`. `skills`: `claude -p "/skill-doctor"`, a Claude Code run.
+ *  `cedarloom`: `cedarloom doctor`. */
+export type DoctorName = 'claude' | 'skills' | 'cedarloom'
 
 /** Why a doctor run failed. `too_old`: Claude Code is older than the skill doctor needs. */
-export type DoctorFailure = 'claude-missing' | 'timeout' | 'too_large' | 'too_old' | 'failed'
+export type DoctorFailure = 'claude-missing' | 'cedarloom-missing' | 'timeout' | 'too_large' | 'too_old' | 'failed'
 
 /** `output` is the command's text (its stderr too on a failure), shown as text only. */
 export type DoctorResult = { failure: DoctorFailure | null; exitStatus: number | null; output: string }
