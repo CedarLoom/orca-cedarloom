@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0](https://github.com/CedarLoom/orca-cedarloom/compare/v0.2.0...v0.3.0) (2026-12-09)
+
+
+### Features
+
+* run cedarloom doctor from the Maintenance tab ([#50](https://github.com/CedarLoom/orca-cedarloom/issues/50)) ([da353ee](https://github.com/CedarLoom/orca-cedarloom/commit/da353ee520b2f6e629870416ec7dce26e6e2e92d))
+* run Claude Code's doctor and the skill doctor from a Maintenance tab ([#40](https://github.com/CedarLoom/orca-cedarloom/issues/40)) ([0e21aa3](https://github.com/CedarLoom/orca-cedarloom/commit/0e21aa3935ed75d02e0e89da4fd7a33639f73981))
+
 ## [0.2.0](https://github.com/CedarLoom/orca-cedarloom/compare/v0.1.0...v0.2.0) (2026-12-05)
 
 
