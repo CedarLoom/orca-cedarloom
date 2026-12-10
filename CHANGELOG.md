@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/CedarLoom/orca-cedarloom/compare/v0.3.0...v0.4.0) (2026-12-10)
+
+
+### Features
+
+* a Work tab with the watcher's jobs, held starts and start queue ([#60](https://github.com/CedarLoom/orca-cedarloom/issues/60)) ([b61566f](https://github.com/CedarLoom/orca-cedarloom/commit/b61566f4530b0de50fe47411641ad736493fca7a))
+
 ## [0.3.0](https://github.com/CedarLoom/orca-cedarloom/compare/v0.2.0...v0.3.0) (2026-12-09)
 
 
