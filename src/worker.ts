@@ -1,13 +1,14 @@
 // The plugin's worker. With a status bar item, Orca keeps it running while the plugin is enabled:
 // it refreshes on start, every 5 minutes, when the repositories setting changes and when a panel
-// asks. It only reads: gh list and view calls, the plugin's own settings and storage, and
-// the doctors (claude, cedarloom) when a panel asks for one.
+// asks. It only reads: gh list and view calls, the plugin's own settings and storage, the doctors
+// (claude, cedarloom) and the Work tab's cedarloom reads when a panel asks for them.
 import type { OrcaWorkerApi } from 'orca/worker'
 import { isDoctorName, runCommand, runDoctor, type DoctorRunner } from './claude-doctor'
 import { runGh, type GhRunner } from './gh-runner'
-import type { Snapshot } from './protocol'
+import type { DoctorName, Snapshot } from './protocol'
 import { emptySnapshot, refresh } from './refresh'
 import { parseWatchList } from './repositories'
+import { readWork, type CedarloomRunner } from './work'
 
 export const REFRESH_EVERY_MS = 5 * 60 * 1000
 /** The setting that lists the watched repositories. */
@@ -16,10 +17,11 @@ export const REPOS_SETTING = 'repositories'
 export const TAB_KEY = 'tab'
 const STATUS_ITEM = 'inbox'
 
-/** Time, timers, gh and the doctor commands come in from outside, so tests run the worker without them. */
+/** Time, timers, gh and the doctor and cedarloom commands come in from outside, so tests run the worker without them. */
 export type WorkerDeps = {
   run: GhRunner
   doctor: DoctorRunner
+  cedarloom: CedarloomRunner
   now: () => number
   every: (tick: () => void, ms: number) => () => void
 }
@@ -88,20 +90,30 @@ function hostError(code: string): Error {
   return Object.assign(new Error(code), { code })
 }
 
-/** One doctor at a time: the skill doctor is a Claude Code run, so a second click must not start
- *  another. A closed panel or a timed-out request stops the process. */
-function handleDoctor(orca: OrcaWorkerApi, doctor: DoctorRunner): void {
+/** One run of `task` at a time: a second request during one is refused. */
+function oneAtATime<I, T>(task: (input: I, signal: AbortSignal) => Promise<T>): (input: I, signal: AbortSignal) => Promise<T> {
   let busy = false
-  orca.panels.handle('cedarloom.doctor', async (name, { signal }) => {
-    if (!isDoctorName(name)) throw hostError('invalid_params')
+  return async (input, signal) => {
     if (busy) throw hostError('conflict')
     busy = true
     try {
-      return await runDoctor(name, doctor, signal)
+      return await task(input, signal)
     } finally {
       busy = false
     }
+  }
+}
+
+/** One doctor at a time: the skill doctor is a Claude Code run, so a second click must not start
+ *  another. One Work read at a time too. A closed panel or a timed-out request stops the process. */
+function handleCommands(orca: OrcaWorkerApi, deps: WorkerDeps): void {
+  const doctor = oneAtATime((name: DoctorName, signal) => runDoctor(name, deps.doctor, signal))
+  orca.panels.handle('cedarloom.doctor', (name, { signal }) => {
+    if (!isDoctorName(name)) throw hostError('invalid_params')
+    return doctor(name, signal)
   })
+  const work = oneAtATime((_input: undefined, signal) => readWork(deps.cedarloom, signal))
+  orca.panels.handle('cedarloom.work', (_input, { signal }) => work(undefined, signal))
 }
 
 export function start(orca: OrcaWorkerApi, deps: WorkerDeps): void {
@@ -112,7 +124,7 @@ export function start(orca: OrcaWorkerApi, deps: WorkerDeps): void {
   }
   orca.panels.handle('cedarloom.snapshot', () => refresher.latest())
   orca.panels.handle('cedarloom.refresh', () => refresher.refresh())
-  handleDoctor(orca, deps.doctor)
+  handleCommands(orca, deps)
   orca.commands.register('cedarloom.showInbox', async () => {
     await orca.storage.set(TAB_KEY, 'inbox')
     const latest = refresher.latest()
@@ -131,6 +143,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   start(orca, {
     run: runGh,
     doctor: runCommand,
+    cedarloom: (args, signal) => runCommand('cedarloom', args, signal, 'drop'),
     now: Date.now,
     every: (tick, ms) => {
       const timer = setInterval(tick, ms)

@@ -2,6 +2,7 @@
 import { assert, hostError, mockHost, mount, test } from 'orca/testing'
 import * as panel from './panel'
 import type { RepoRuns, Snapshot } from './protocol'
+import { fixtureWork, missingCedarloom } from './sample-data'
 
 const NOW = Date.parse('2026-06-01T12:00:00Z')
 
@@ -94,5 +95,34 @@ void test('a failed doctor shows its exit status and its output as text', async 
   assert.match(view.find({ type: 'Callout' })?.text ?? '', /Exit status: 2/)
   assert.equal(view.find({ type: 'CodeView' })?.props['code'], output)
   assert.equal(view.findAll({ type: 'Markdown' }).length, 0)
+  await view.unmount()
+})
+
+void test('opening the Work tab reads the watcher; a start opens its issue on github.com', async () => {
+  const work = fixtureWork(NOW)
+  const [first] = work.starts
+  assert.ok(first)
+  const hostile = { ...work, starts: [{ ...first, title: HOSTILE }] }
+  const host = mockHost({ requests: { 'cedarloom.snapshot': state('ok'), 'cedarloom.refresh': state('ok'), 'cedarloom.work': hostile } })
+  const view = await mount(panel, { host })
+  assert.equal(view.find({ type: 'ListItem', label: HOSTILE }), null)
+  await view.select({ type: 'Tabs' }, 'work')
+  await view.press({ type: 'ListItem', label: HOSTILE })
+  assert.deepEqual(view.host.callsOf('shell.openExternal'), [{ url: 'https://github.com/example-org/compass/issues/3' }])
+  assert.equal(view.findAll({ type: 'Markdown' }).length, 0)
+  assert.deepEqual([view.errors, view.refusals], [[], []])
+  await view.unmount()
+})
+
+void test('without the cedarloom command the Work tab says so and the Inbox still shows', async () => {
+  const inbox = [{ repo: 'example-org/lantern', number: 42, title: 'A question', createdAt: NOW }]
+  const host = mockHost({
+    requests: { 'cedarloom.snapshot': state('ok', { inbox }), 'cedarloom.refresh': state('ok', { inbox }), 'cedarloom.work': missingCedarloom() },
+    storage: { tab: 'work' }
+  })
+  const view = await mount(panel, { host })
+  assert.deepEqual(view.findAll({ type: 'Callout' }).map((c) => c.props['tone']), ['warning'])
+  await view.select({ type: 'Tabs' }, 'inbox')
+  assert.notEqual(view.find({ type: 'ListItem', label: 'A question' }), null)
   await view.unmount()
 })
