@@ -78,14 +78,15 @@ function failed(failure: WorkFailure): Work {
   return { failure, watcherRunning: false, jobs: [], held: [], starts: [], unreached: [] }
 }
 
+/** The CLI warns on stderr and exits 1 when one of its reads (GitHub, the start order) failed, and
+ *  still prints its JSON with that part empty: the rest is worth showing. */
+const readable = (result: DoctorResult): boolean => result.failure === null || (result.failure === 'failed' && result.exitStatus === 1)
+
 export async function readWork(run: CedarloomRunner, signal: AbortSignal): Promise<Work> {
   const [overview, queue] = await Promise.all([run(OVERVIEW_ARGS, signal), run(QUEUE_ARGS, signal)])
-  for (const [command, result] of [['overview', overview], ['queue', queue]] as const) {
-    if (result.failure !== null) return failed({ command, code: result.failure, exitStatus: result.exitStatus })
-  }
-  const work = parseOverview(overview.output)
-  if (work === null) return failed({ command: 'overview', code: 'bad_output', exitStatus: overview.exitStatus })
-  const order = parseQueue(queue.output)
-  if (order === null) return failed({ command: 'queue', code: 'bad_output', exitStatus: queue.exitStatus })
+  const work = readable(overview) ? parseOverview(overview.output) : null
+  if (work === null) return failed({ command: 'overview', code: overview.failure ?? 'bad_output', exitStatus: overview.exitStatus })
+  const order = readable(queue) ? parseQueue(queue.output) : null
+  if (order === null) return failed({ command: 'queue', code: queue.failure ?? 'bad_output', exitStatus: queue.exitStatus })
   return { failure: null, ...work, ...order }
 }

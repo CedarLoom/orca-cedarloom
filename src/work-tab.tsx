@@ -53,7 +53,11 @@ function JobItem(props: { job: WorkJob }) {
 
 function HoldItem(props: { hold: WorkHold }) {
   const { hold } = props
-  return <ListItem title={hold.reason} description={hold.at} onPress={() => openKey(hold.at)} />
+  return (
+    <ListItem title={hold.reason} description={hold.at} onPress={() => openKey(hold.at)}>
+      {hold.time === null ? null : <Text muted size="xs">Since <RelativeTime at={hold.time} /></Text>}
+    </ListItem>
+  )
 }
 
 function StartItem(props: { start: WorkStart; position: number }) {
@@ -80,7 +84,7 @@ function WorkLists(props: { work: Work }) {
   return (
     <Stack gap="md">
       {work.watcherRunning ? null : <Callout tone="warning" title="Watcher not running">Start it with cedarloom start in a terminal.</Callout>}
-      <Section title="Running" empty="No job runs.">{work.jobs.map((job) => <JobItem job={job} />)}</Section>
+      <Section title="In progress" empty="No job runs.">{work.jobs.map((job) => <JobItem job={job} />)}</Section>
       <Section title="Held" empty="Nothing is held.">{work.held.map((hold) => <HoldItem hold={hold} />)}</Section>
       <Section title="Start order" empty="Nothing waits to start.">
         {work.starts.map((start, i) => <StartItem start={start} position={i + 1} />)}

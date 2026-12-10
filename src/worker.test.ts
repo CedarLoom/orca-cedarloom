@@ -276,6 +276,14 @@ void test('the Work read runs the overview and the queue and passes on their row
   await worker.deactivate()
 })
 
+void test('an overview that warned (exit status 1) still gives its rows', async () => {
+  const warned = { failure: 'failed', exitStatus: 1, output: OVERVIEW } as const
+  const worker = await mountWith(fakeGh().run, '', 'work', { cedarloom: fakeCedarloom({ overview: warned, queue: ok(QUEUE) }).cedarloom })
+  const work = await worker.request('cedarloom.work')
+  assert.deepEqual([work.failure, work.jobs.length, work.held.length, work.starts.length], [null, 2, 2, 2])
+  await worker.deactivate()
+})
+
 const EMPTY_WORK = { watcherRunning: false, jobs: [], held: [], starts: [], unreached: [] }
 
 const missing = { failure: 'cedarloom-missing', exitStatus: null, output: '' } as const
@@ -283,7 +291,8 @@ const missing = { failure: 'cedarloom-missing', exitStatus: null, output: '' } a
 const WORK_FAILURES = [
   ['cedarloom missing', { overview: missing, queue: missing }, { command: 'overview', code: 'cedarloom-missing', exitStatus: null }],
   ['a start without its fields', { overview: ok(OVERVIEW), queue: ok('{"starts": [{"repo": "example-org/compass"}], "unreached": []}') }, { command: 'queue', code: 'bad_output', exitStatus: 0 }],
-  ['an overview that is not JSON', { overview: ok('note: not JSON'), queue: ok(QUEUE) }, { command: 'overview', code: 'bad_output', exitStatus: 0 }]
+  ['an overview that is not JSON', { overview: ok('note: not JSON'), queue: ok(QUEUE) }, { command: 'overview', code: 'bad_output', exitStatus: 0 }],
+  ['a queue that failed with no JSON', { overview: ok(OVERVIEW), queue: { failure: 'failed', exitStatus: 1, output: '' } }, { command: 'queue', code: 'failed', exitStatus: 1 }]
 ] as const
 
 for (const [name, answers, failure] of WORK_FAILURES) {

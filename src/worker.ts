@@ -5,7 +5,7 @@
 import type { OrcaWorkerApi } from 'orca/worker'
 import { isDoctorName, runCommand, runDoctor, type DoctorRunner } from './claude-doctor'
 import { runGh, type GhRunner } from './gh-runner'
-import type { DoctorName, Snapshot } from './protocol'
+import type { Snapshot } from './protocol'
 import { emptySnapshot, refresh } from './refresh'
 import { parseWatchList } from './repositories'
 import { readWork, type CedarloomRunner } from './work'
@@ -90,30 +90,20 @@ function hostError(code: string): Error {
   return Object.assign(new Error(code), { code })
 }
 
-/** One run of `task` at a time: a second request during one is refused. */
-function oneAtATime<I, T>(task: (input: I, signal: AbortSignal) => Promise<T>): (input: I, signal: AbortSignal) => Promise<T> {
+/** One doctor at a time: the skill doctor is a Claude Code run, so a second click must not start
+ *  another. A closed panel or a timed-out request stops the process. */
+function handleDoctor(orca: OrcaWorkerApi, doctor: DoctorRunner): void {
   let busy = false
-  return async (input, signal) => {
+  orca.panels.handle('cedarloom.doctor', async (name, { signal }) => {
+    if (!isDoctorName(name)) throw hostError('invalid_params')
     if (busy) throw hostError('conflict')
     busy = true
     try {
-      return await task(input, signal)
+      return await runDoctor(name, doctor, signal)
     } finally {
       busy = false
     }
-  }
-}
-
-/** One doctor at a time: the skill doctor is a Claude Code run, so a second click must not start
- *  another. One Work read at a time too. A closed panel or a timed-out request stops the process. */
-function handleCommands(orca: OrcaWorkerApi, deps: WorkerDeps): void {
-  const doctor = oneAtATime((name: DoctorName, signal) => runDoctor(name, deps.doctor, signal))
-  orca.panels.handle('cedarloom.doctor', (name, { signal }) => {
-    if (!isDoctorName(name)) throw hostError('invalid_params')
-    return doctor(name, signal)
   })
-  const work = oneAtATime((_input: undefined, signal) => readWork(deps.cedarloom, signal))
-  orca.panels.handle('cedarloom.work', (_input, { signal }) => work(undefined, signal))
 }
 
 export function start(orca: OrcaWorkerApi, deps: WorkerDeps): void {
@@ -124,7 +114,9 @@ export function start(orca: OrcaWorkerApi, deps: WorkerDeps): void {
   }
   orca.panels.handle('cedarloom.snapshot', () => refresher.latest())
   orca.panels.handle('cedarloom.refresh', () => refresher.refresh())
-  handleCommands(orca, deps)
+  handleDoctor(orca, deps.doctor)
+  // Unlike a doctor, a Work read is cheap: two panels may each run one.
+  orca.panels.handle('cedarloom.work', (_input, { signal }) => readWork(deps.cedarloom, signal))
   orca.commands.register('cedarloom.showInbox', async () => {
     await orca.storage.set(TAB_KEY, 'inbox')
     const latest = refresher.latest()
