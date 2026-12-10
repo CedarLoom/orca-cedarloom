@@ -61,10 +61,35 @@ export type DoctorFailure = 'claude-missing' | 'cedarloom-missing' | 'timeout' |
 /** `output` is the command's text (its stderr too on a failure), shown as text only. */
 export type DoctorResult = { failure: DoctorFailure | null; exitStatus: number | null; output: string }
 
+/** A job the local watcher runs (`cedarloom overview --json`, `inProgress`): its issues or pull
+ *  requests and their titles, untrusted text from GitHub. `started` is null when unreadable. */
+export type WorkJob = { kind: string; repo: string; numbers: number[]; titles: string[]; runtime: string; started: number | null }
+
+/** A hold the watcher logged (`held`): `at` is `owner/repo#n` or another log key, `reason` its text. */
+export type WorkHold = { at: string; time: number | null; reason: string }
+
+/** One start of `cedarloom queue --json`, in start order. `held` is null once it started. */
+export type WorkStart = { class: string; source: string; repo: string; number: number | null; title: string; priority: string; held: string | null }
+
+/** Why a Work read failed: a doctor failure of the command, or `bad_output` for JSON of another shape. */
+export type WorkFailure = { command: 'overview' | 'queue'; code: DoctorFailure | 'bad_output'; exitStatus: number | null }
+
+/** The Work tab's data. `unreached`: queued issues (`owner/repo#n`) the watcher's last poll did not reach. */
+export type Work = {
+  failure: WorkFailure | null
+  watcherRunning: boolean
+  jobs: WorkJob[]
+  held: WorkHold[]
+  starts: WorkStart[]
+  unreached: string[]
+}
+
 declare module 'orca' {
   interface PluginRequests {
     /** Runs one doctor on click and answers with its text. */
     'cedarloom.doctor': { input: DoctorName; output: DoctorResult }
+    /** Runs `cedarloom overview --json` and `cedarloom queue --json` for the Work tab. */
+    'cedarloom.work': { output: Work }
     /** The last snapshot, without running gh. */
     'cedarloom.snapshot': { output: Snapshot }
     /** Runs gh for every watched repository (or joins the refresh already running). */

@@ -1,8 +1,8 @@
 # orca-cedarloom
 
-This plugin puts two things in one panel of [Orca](https://github.com/stablyai/orca), an app for running coding agents: the GitHub issues where an AI agent waits for your answer, and whether your repositories' checks pass. It is for people who use Orca and let [CedarLoom](https://github.com/CedarLoom/cedarloom) agents work on their GitHub repositories.
+This plugin puts three things in one panel of [Orca](https://github.com/stablyai/orca), an app for running coding agents: the GitHub issues where an AI agent waits for your answer, whether your repositories' checks pass, and what the CedarLoom watcher on this machine runs and waits for. It is for people who use Orca and let [CedarLoom](https://github.com/CedarLoom/cedarloom) agents work on their GitHub repositories.
 
-CedarLoom is a set of plugins for Claude Code. Its agents put their questions to you on GitHub with the label `needs-owner`. This plugin only reads from GitHub: it never changes an issue, a pull request or a setting there.
+CedarLoom is a set of plugins for Claude Code. Its agents put their questions to you on GitHub with the label `needs-owner`. This plugin only reads from GitHub: it never changes an issue, a pull request or a setting there. It changes nothing of the watcher either: to reorder its queue, use `cedarloom queue move`.
 
 ## Install
 
@@ -34,13 +34,20 @@ The CedarLoom panel in Orca's right sidebar fills in, and a bell with a number a
   - how many issues carry `cl:ready-for-agent`, the label that lets an agent start on an issue.
 
   A repository whose default branch fails comes first.
+- **Work tab**, from the CedarLoom command line (`cedarloom`, installed with `npm install --global @cedarloom/cli`):
+  - **In progress**: the watcher's jobs, each with its repository, issues or pull requests, runtime and start time;
+  - **Held**: what the watcher holds back, with its reason and since when;
+  - **Start order**: what starts next, from every source (a label or your queue, for example), each with the reason it still waits;
+  - **Queued, not reached by the last poll**: issues in your queue the watcher has not looked at yet.
+
+  Each entry with an issue or pull request opens it on GitHub. Without `cedarloom`, the tab says how to install it; the other tabs work as before. The last finished tasks and their scores are not shown yet: the command line has no command that lists them.
 - **Maintenance tab** (below the notices while GitHub cannot be read): three buttons that run diagnostics and show their text output. The first two need [Claude Code](https://code.claude.com/docs/en/cli-reference) (`claude`) on this machine, the third the CedarLoom command line (`cedarloom`). They apply no fix and edit none of your files; Claude Code still writes its own files, such as its plan file under `~/.claude/plans/` (or the `plansDirectory` you set).
   - **Run Claude Code doctor** runs `claude doctor`: the installation, settings and connectivity checks. It starts no Claude Code session.
   - **Run skill doctor** runs `claude -p "/skill-doctor"` in plan mode, without saving a transcript and with your hooks turned off (hooks from managed settings still run): which skills load, what they cost and which go unused. It starts a non-interactive Claude Code run and needs Claude Code 2.1.252 or later.
   - **Run CedarLoom doctor** runs `cedarloom doctor`: one line per check of your CedarLoom setup, such as the installed plugin, the gh login, the machine config, the repository rulesets and the watcher. Install the command with `npm install --global @cedarloom/cli`.
 - **Status bar**: the number of open questions in the Inbox, in the warning color while any are open. Click it to switch the panel to the Inbox tab.
 
-The plugin reads again when Orca starts, when you open the panel, when you press Refresh, when you change the repository list, and every 5 minutes.
+The plugin reads GitHub again when Orca starts, when you open the panel, when you press Refresh, when you change the repository list, and every 5 minutes. The Work tab reads the watcher when you open the tab and when you press Refresh on it.
 
 ## When something is wrong
 
@@ -62,6 +69,13 @@ Only these `gh` commands, each stopped after 20 seconds or 2 MiB of output. `<re
 | `gh pr list --repo=<repo> --state=open --limit=50 --json=number,title,isDraft,reviewDecision,statusCheckRollup` | open pull requests |
 | `gh repo view --json=defaultBranchRef -- <repo>` | the name of the default branch |
 | `gh run list --repo=<repo> --branch=<branch> --event=push --limit=100 --json=workflowName,status,conclusion,createdAt` | the checks on the default branch |
+
+When the Work tab opens and when you press Refresh on it, these `cedarloom` commands run in your home folder, each stopped after 55 seconds or 128 KiB of output (stdout alone, since the tab reads it as JSON). Both only read; the overview asks GitHub through `gh` once.
+
+| Command | Shows |
+| --- | --- |
+| `cedarloom overview --json --since 1m` | the watcher's state, its jobs and what it holds |
+| `cedarloom queue --json` | the start order and the queued issues the last poll did not reach |
 
 On a click in the Maintenance tab, and only then, these `claude` and `cedarloom` commands run in your home folder, each stopped after 55 seconds or 128 KiB of output (stdout and stderr together):
 

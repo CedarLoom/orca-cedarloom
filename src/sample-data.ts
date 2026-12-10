@@ -1,5 +1,5 @@
 // Invented data for src/panel.check.ts and the panel tests: no real repository, issue or person.
-import type { Snapshot } from './protocol'
+import type { Snapshot, Work } from './protocol'
 
 const HOUR = 60 * 60 * 1000
 
@@ -37,4 +37,32 @@ export function fixtureSnapshot(now: number): Snapshot {
 
 export function stateSnapshot(status: Snapshot['status']): Snapshot {
   return { status, refreshedAt: null, ignored: [], inbox: [], runs: [], failures: [] }
+}
+
+export function fixtureWork(now: number): Work {
+  return {
+    failure: null,
+    watcherRunning: true,
+    jobs: [
+      { kind: 'coordinator', repo: 'example-org/lantern', numbers: [44, 46], titles: ['Cache parsed manifests', 'Split the settings page'], runtime: 'plain', started: now - HOUR },
+      { kind: 'follow-up', repo: 'example-org/harbor', numbers: [12], titles: ['Fix the flaky upload test'], runtime: 'container', started: now - 10 * 60 * 1000 }
+    ],
+    held: [{ at: 'example-org/lantern#48', time: now - 2 * HOUR, reason: 'not picked: it waits for the next batch, behind example-org/lantern#46' }],
+    starts: [
+      { class: 'ready', source: 'queue', repo: 'example-org/compass', number: 3, title: 'Move the tests to Vitest', priority: 'high', held: 'not picked: it waits for room under the worker cap' },
+      { class: 'ready', source: 'label', repo: 'example-org/harbor', number: 15, title: 'Build on the next Node.js release', priority: 'low', held: 'not picked: it waits for room under the worker cap' }
+    ],
+    unreached: ['example-org/lantern#21']
+  }
+}
+
+export function missingCedarloom(): Work {
+  return {
+    failure: { command: 'overview', code: 'cedarloom-missing', exitStatus: null },
+    watcherRunning: false,
+    jobs: [],
+    held: [],
+    starts: [],
+    unreached: []
+  }
 }

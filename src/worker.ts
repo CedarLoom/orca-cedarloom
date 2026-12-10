@@ -1,13 +1,14 @@
 // The plugin's worker. With a status bar item, Orca keeps it running while the plugin is enabled:
 // it refreshes on start, every 5 minutes, when the repositories setting changes and when a panel
-// asks. It only reads: gh list and view calls, the plugin's own settings and storage, and
-// the doctors (claude, cedarloom) when a panel asks for one.
+// asks. It only reads: gh list and view calls, the plugin's own settings and storage, the doctors
+// (claude, cedarloom) and the Work tab's cedarloom reads when a panel asks for them.
 import type { OrcaWorkerApi } from 'orca/worker'
 import { isDoctorName, runCommand, runDoctor, type DoctorRunner } from './claude-doctor'
 import { runGh, type GhRunner } from './gh-runner'
 import type { Snapshot } from './protocol'
 import { emptySnapshot, refresh } from './refresh'
 import { parseWatchList } from './repositories'
+import { readWork, type CedarloomRunner } from './work'
 
 export const REFRESH_EVERY_MS = 5 * 60 * 1000
 /** The setting that lists the watched repositories. */
@@ -16,10 +17,11 @@ export const REPOS_SETTING = 'repositories'
 export const TAB_KEY = 'tab'
 const STATUS_ITEM = 'inbox'
 
-/** Time, timers, gh and the doctor commands come in from outside, so tests run the worker without them. */
+/** Time, timers, gh and the doctor and cedarloom commands come in from outside, so tests run the worker without them. */
 export type WorkerDeps = {
   run: GhRunner
   doctor: DoctorRunner
+  cedarloom: CedarloomRunner
   now: () => number
   every: (tick: () => void, ms: number) => () => void
 }
@@ -113,6 +115,8 @@ export function start(orca: OrcaWorkerApi, deps: WorkerDeps): void {
   orca.panels.handle('cedarloom.snapshot', () => refresher.latest())
   orca.panels.handle('cedarloom.refresh', () => refresher.refresh())
   handleDoctor(orca, deps.doctor)
+  // Unlike a doctor, a Work read is cheap: two panels may each run one.
+  orca.panels.handle('cedarloom.work', (_input, { signal }) => readWork(deps.cedarloom, signal))
   orca.commands.register('cedarloom.showInbox', async () => {
     await orca.storage.set(TAB_KEY, 'inbox')
     const latest = refresher.latest()
@@ -131,6 +135,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   start(orca, {
     run: runGh,
     doctor: runCommand,
+    cedarloom: (args, signal) => runCommand('cedarloom', args, signal, 'drop'),
     now: Date.now,
     every: (tick, ms) => {
       const timer = setInterval(tick, ms)

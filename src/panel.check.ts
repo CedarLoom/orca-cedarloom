@@ -1,7 +1,7 @@
 // `orca plugin check` renders the panel once per scenario. Each scenario answers the panel's
 // requests itself, so check never runs gh; the data is invented (src/sample-data.ts).
 import { defineCheck, hostError } from 'orca/testing'
-import { fixtureSnapshot, stateSnapshot } from './sample-data'
+import { fixtureSnapshot, fixtureWork, missingCedarloom, stateSnapshot } from './sample-data'
 import type { Snapshot } from './protocol'
 
 function answers(snapshot: Snapshot) {
@@ -20,6 +20,8 @@ const partial: Snapshot = {
 export default defineCheck({
   inbox: { requests: answers(normal), storage: { tab: 'inbox' } },
   runs: { requests: answers(normal), storage: { tab: 'runs' } },
+  work: { requests: { ...answers(normal), 'cedarloom.work': fixtureWork(now) }, storage: { tab: 'work' } },
+  'work-no-cedarloom': { requests: { ...answers(normal), 'cedarloom.work': missingCedarloom() }, storage: { tab: 'work' } },
   maintenance: { requests: answers(normal), storage: { tab: 'maintenance' } },
   empty: { requests: answers(stateSnapshot('no-repos')) },
   'signed-out': { requests: answers(stateSnapshot('signed-out')) },

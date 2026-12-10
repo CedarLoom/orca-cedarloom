@@ -2,8 +2,10 @@
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { DoctorRunner } from './claude-doctor'
+import type { DoctorResult } from './protocol'
 import type { GhFailure, GhResult, GhRunner } from './gh-runner'
 import { isAllowed } from './gh-shapes'
+import type { CedarloomRunner } from './work'
 import { start } from './worker'
 
 const NOW = Date.parse('2026-06-01T12:00:00Z')
@@ -31,10 +33,12 @@ function fakeGh(fail: Record<string, GhFailure> = {}, override: Record<string, s
 }
 
 const noClaude: DoctorRunner = () => Promise.reject(new Error('claude must not run'))
+const noCedarloom: CedarloomRunner = () => Promise.reject(new Error('cedarloom must not run'))
 
-async function mountWith(gh: GhRunner, repositories: string, tab = 'runs', claude = noClaude) {
+async function mountWith(gh: GhRunner, repositories: string, tab = 'runs', commands: { doctor?: DoctorRunner; cedarloom?: CedarloomRunner } = {}) {
   const host = mockHost({ settings: { repositories }, storage: { tab } })
-  const main = { default: (orca: OrcaWorkerApi) => start(orca, { run: gh, doctor: claude, now: () => NOW, every: () => () => undefined }) }
+  const deps = { run: gh, doctor: noClaude, cedarloom: noCedarloom, ...commands, now: () => NOW, every: () => () => undefined }
+  const main = { default: (orca: OrcaWorkerApi) => start(orca, deps) }
   return mountWorker(main, { host, commands: ['cedarloom.showInbox'] })
 }
 
@@ -167,7 +171,7 @@ const SKILL_DOCTOR_CASES = [
 for (const [version, result, calls] of SKILL_DOCTOR_CASES) {
   void test(`the skill doctor runs only after the version check (${version})`, async () => {
     const fake = fakeClaude(version)
-    const worker = await mountWith(fakeGh().run, '', 'runs', fake.claude)
+    const worker = await mountWith(fakeGh().run, '', 'runs', { doctor: fake.claude })
     assert.deepEqual(await worker.request('cedarloom.doctor', 'skills'), result)
     assert.deepEqual(fake.seen, calls)
     await worker.deactivate()
@@ -176,7 +180,7 @@ for (const [version, result, calls] of SKILL_DOCTOR_CASES) {
 
 void test('the Claude Code doctor runs claude doctor; an unknown doctor runs nothing', async () => {
   const fake = fakeClaude('2.1.300 (Claude Code)')
-  const worker = await mountWith(fakeGh().run, '', 'runs', fake.claude)
+  const worker = await mountWith(fakeGh().run, '', 'runs', { doctor: fake.claude })
   assert.deepEqual(await worker.request('cedarloom.doctor', 'claude'), { failure: null, exitStatus: 0, output: 'doctor' })
   await assert.rejects(worker.request('cedarloom.doctor', JSON.parse('"doctor --fix"')), (error) => error instanceof Error && 'code' in error && error.code === 'invalid_params')
   assert.deepEqual(fake.seen, [['claude', 'doctor']])
@@ -185,7 +189,7 @@ void test('the Claude Code doctor runs claude doctor; an unknown doctor runs not
 
 void test('the CedarLoom doctor runs cedarloom doctor', async () => {
   const fake = fakeClaude('2.1.300 (Claude Code)')
-  const worker = await mountWith(fakeGh().run, '', 'runs', fake.claude)
+  const worker = await mountWith(fakeGh().run, '', 'runs', { doctor: fake.claude })
   assert.deepEqual(await worker.request('cedarloom.doctor', 'cedarloom'), { failure: null, exitStatus: 0, output: 'doctor' })
   assert.deepEqual(fake.seen, [['cedarloom', 'doctor']])
   await worker.deactivate()
@@ -201,10 +205,100 @@ void test('a second doctor request during a run is refused', async () => {
       pending.push(() => resolve(result))
     })
   }
-  const worker = await mountWith(fakeGh().run, '', 'runs', claude)
+  const worker = await mountWith(fakeGh().run, '', 'runs', { doctor: claude })
   const first = worker.request('cedarloom.doctor', 'claude')
   await assert.rejects(worker.request('cedarloom.doctor', 'claude'), (error) => error instanceof Error && 'code' in error && error.code === 'conflict')
   pending.forEach((finish) => finish())
   assert.deepEqual(await first, { failure: null, exitStatus: 0, output: 'doctor' })
   await worker.deactivate()
 })
+
+// Recorded from `cedarloom overview --json` and `cedarloom queue --json` (CLI 0.25.0), names,
+// numbers, titles and ids replaced with invented ones.
+const OVERVIEW = `{
+  "since": "2026-06-01T11:59:00Z",
+  "health": { "running": true, "pid": 4120, "polled": "2026-06-01T11:58:10.000Z", "ended": null, "runtime": "plain", "maxWorkers": "auto", "log": "watcher.log" },
+  "inProgress": [
+    { "kind": "coordinator", "repo": "example-org/lantern", "numbers": [12, 15], "titles": ["Cache parsed manifests", "Add a dark theme"], "runtime": "plain", "started": "2026-06-01T11:00:00.000Z", "status": "running", "job": "0b7c2f6e-1111-4c4c-9a9a-000000000001" },
+    { "kind": "follow-up", "repo": "example-org/harbor", "numbers": [40], "titles": [""], "runtime": "container", "started": "2026-06-01T11:30:00.000Z", "status": "running", "job": "0b7c2f6e-1111-4c4c-9a9a-000000000002" }
+  ],
+  "pullRequests": [
+    { "repo": "example-org/harbor", "number": 40, "title": "Fix the flaky upload test", "url": "https://github.com/example-org/harbor/pull/40", "checks": "pending", "mergeState": "unstable", "watcher": "skip: its follow-up worker runs", "followUps": 1, "needsOwner": null }
+  ],
+  "merged": [],
+  "held": [
+    { "at": "example-org/lantern#18", "time": "2026-06-01T10:00:00.000Z", "reason": "not picked: it waits for the next batch (readyIssues.batch 2), behind example-org/lantern#15" },
+    { "at": "example-org/compass ready issues", "time": "2026-06-01T09:00:00.000Z", "reason": "held: paused" }
+  ],
+  "next": []
+}`
+
+const QUEUE = `{
+  "starts": [
+    { "class": "ready", "source": "queue", "repo": "example-org/compass", "number": 3, "title": "Move the tests to Vitest", "priority": "high", "held": "not picked: it waits for room under the worker cap" },
+    { "class": "ready", "source": "label", "repo": "example-org/harbor", "number": 15, "title": "Build on the next Node.js release", "priority": "low", "held": null }
+  ],
+  "unreached": ["example-org/lantern#21"]
+}`
+
+function fakeCedarloom(answers: Record<string, DoctorResult>): { cedarloom: CedarloomRunner; seen: string[][] } {
+  const seen: string[][] = []
+  const cedarloom: CedarloomRunner = async (args) => {
+    seen.push([...args])
+    return answers[args[0] ?? ''] ?? { failure: 'failed', exitStatus: 2, output: '' }
+  }
+  return { cedarloom, seen }
+}
+
+const ok = (output: string): DoctorResult => ({ failure: null, exitStatus: 0, output })
+
+void test('the Work read runs the overview and the queue and passes on their rows', async () => {
+  const fake = fakeCedarloom({ overview: ok(OVERVIEW), queue: ok(QUEUE) })
+  const worker = await mountWith(fakeGh().run, '', 'work', { cedarloom: fake.cedarloom })
+  assert.deepEqual(await worker.request('cedarloom.work'), {
+    failure: null,
+    watcherRunning: true,
+    jobs: [
+      { kind: 'coordinator', repo: 'example-org/lantern', numbers: [12, 15], titles: ['Cache parsed manifests', 'Add a dark theme'], runtime: 'plain', started: Date.parse('2026-06-01T11:00:00Z') },
+      { kind: 'follow-up', repo: 'example-org/harbor', numbers: [40], titles: [''], runtime: 'container', started: Date.parse('2026-06-01T11:30:00Z') }
+    ],
+    held: [
+      { at: 'example-org/lantern#18', time: Date.parse('2026-06-01T10:00:00Z'), reason: 'not picked: it waits for the next batch (readyIssues.batch 2), behind example-org/lantern#15' },
+      { at: 'example-org/compass ready issues', time: Date.parse('2026-06-01T09:00:00Z'), reason: 'held: paused' }
+    ],
+    starts: [
+      { class: 'ready', source: 'queue', repo: 'example-org/compass', number: 3, title: 'Move the tests to Vitest', priority: 'high', held: 'not picked: it waits for room under the worker cap' },
+      { class: 'ready', source: 'label', repo: 'example-org/harbor', number: 15, title: 'Build on the next Node.js release', priority: 'low', held: null }
+    ],
+    unreached: ['example-org/lantern#21']
+  })
+  assert.deepEqual(fake.seen, [['overview', '--json', '--since', '1m'], ['queue', '--json']])
+  await worker.deactivate()
+})
+
+void test('an overview that warned (exit status 1) still gives its rows', async () => {
+  const warned = { failure: 'failed', exitStatus: 1, output: OVERVIEW } as const
+  const worker = await mountWith(fakeGh().run, '', 'work', { cedarloom: fakeCedarloom({ overview: warned, queue: ok(QUEUE) }).cedarloom })
+  const work = await worker.request('cedarloom.work')
+  assert.deepEqual([work.failure, work.jobs.length, work.held.length, work.starts.length], [null, 2, 2, 2])
+  await worker.deactivate()
+})
+
+const EMPTY_WORK = { watcherRunning: false, jobs: [], held: [], starts: [], unreached: [] }
+
+const missing = { failure: 'cedarloom-missing', exitStatus: null, output: '' } as const
+
+const WORK_FAILURES = [
+  ['cedarloom missing', { overview: missing, queue: missing }, { command: 'overview', code: 'cedarloom-missing', exitStatus: null }],
+  ['a start without its fields', { overview: ok(OVERVIEW), queue: ok('{"starts": [{"repo": "example-org/compass"}], "unreached": []}') }, { command: 'queue', code: 'bad_output', exitStatus: 0 }],
+  ['an overview that is not JSON', { overview: ok('note: not JSON'), queue: ok(QUEUE) }, { command: 'overview', code: 'bad_output', exitStatus: 0 }],
+  ['a queue that failed with no JSON', { overview: ok(OVERVIEW), queue: { failure: 'failed', exitStatus: 1, output: '' } }, { command: 'queue', code: 'failed', exitStatus: 1 }]
+] as const
+
+for (const [name, answers, failure] of WORK_FAILURES) {
+  void test(`a Work read fails without rows: ${name}`, async () => {
+    const worker = await mountWith(fakeGh().run, '', 'work', { cedarloom: fakeCedarloom(answers).cedarloom })
+    assert.deepEqual(await worker.request('cedarloom.work'), { failure, ...EMPTY_WORK })
+    await worker.deactivate()
+  })
+}

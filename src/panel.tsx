@@ -1,5 +1,6 @@
 // The CedarLoom panel: an Inbox tab and a Runs tab over the snapshot the worker reads with gh,
-// and a Maintenance tab that runs Claude Code's doctors and `cedarloom doctor`.
+// a Work tab over the local watcher (src/work-tab.tsx), and a Maintenance tab that runs Claude
+// Code's doctors and `cedarloom doctor`.
 // No build step: Orca strips the types and compiles the JSX when the panel loads.
 import {
   atom,
@@ -23,6 +24,7 @@ import { InboxTab } from './inbox-tab'
 import { MaintenanceTab } from './maintenance-tab'
 import type { Snapshot } from './protocol'
 import { RunsTab } from './runs-tab'
+import { loadWork, WorkTab } from './work-tab'
 
 const snapshot = atom<Snapshot>({ status: 'not-loaded', refreshedAt: null, ignored: [], inbox: [], runs: [], failures: [] })
 const refreshing = atom(false)
@@ -30,6 +32,12 @@ const refreshing = atom(false)
 const requestError = atom<string | null>(null)
 /** In the plugin's storage, so the status bar item's command can pick the Inbox tab. */
 const tab = atom('tab', 'inbox', { persist: 'storage' })
+
+/** The snapshot, and the watcher's work while the Work tab shows. */
+function refreshAll(): void {
+  void refreshNow()
+  if (read(tab) === 'work') void loadWork()
+}
 
 async function refreshNow(): Promise<void> {
   set(refreshing, true)
@@ -57,7 +65,12 @@ export function setup(ctx: PanelContext): void {
     },
     (error: unknown) => set(requestError, errorCode(error))
   )
-  void refreshNow()
+  refreshAll()
+}
+
+function selectTab(value: string): void {
+  set(tab, value)
+  if (value === 'work') void loadWork()
 }
 
 function Header(props: { state: Snapshot }) {
@@ -65,7 +78,7 @@ function Header(props: { state: Snapshot }) {
   return (
     <Row justify="between" align="center">
       {busy ? <Spinner label="Refreshing" /> : <Updated at={props.state.refreshedAt} />}
-      <IconButton icon="refresh" label="Refresh" disabled={busy} onPress={refreshNow} />
+      <IconButton icon="refresh" label="Refresh" disabled={busy} onPress={refreshAll} />
     </Row>
   )
 }
@@ -115,12 +128,15 @@ function Body(props: { state: Snapshot }) {
   if (state.status === 'not-loaded') return read(refreshing) ? <Spinner label="Loading" /> : null
   if (state.status !== 'ok') return null
   return (
-    <Tabs label="CedarLoom views" value={read(tab)} onChange={(value) => set(tab, value)}>
+    <Tabs label="CedarLoom views" value={read(tab)} onChange={selectTab}>
       <Tab value="inbox" label={`Inbox (${state.inbox.length})`} icon="bell">
         <InboxTab items={state.inbox} />
       </Tab>
       <Tab value="runs" label="Runs" icon="activity">
         <RunsTab runs={state.runs} />
+      </Tab>
+      <Tab value="work" label="Work" icon="agent">
+        <WorkTab />
       </Tab>
       <Tab value="maintenance" label="Maintenance" icon="wrench">
         <MaintenanceTab />

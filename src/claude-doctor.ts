@@ -1,5 +1,6 @@
 // Runs read-only diagnostics on click: `claude doctor`, the skill doctor and `cedarloom doctor`.
 // Fixed argument arrays (spawn, never a shell), a timeout, an output cap, the home folder.
+// The Work tab's `cedarloom` reads (src/work.ts) run through runCommand too.
 import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import { StringDecoder } from 'node:string_decoder'
@@ -44,7 +45,8 @@ function isAtLeast(version: readonly number[], since: readonly number[]): boolea
 
 const ENV = { ...process.env, NO_COLOR: '1' }
 
-export const runCommand: DoctorRunner = (command, args, signal) =>
+/** `stderr: 'drop'` keeps stdout alone in `output`, for a command whose stdout is JSON. */
+export const runCommand = (command: DoctorCommand, args: readonly string[], signal: AbortSignal, stderr: 'keep' | 'drop' = 'keep'): Promise<DoctorResult> =>
   new Promise((resolve) => {
     // `claude doctor` reads the settings of its working directory without a trust prompt.
     // shortcut: without a shell, Windows cannot start npm's `cedarloom.cmd` shim; resolve the shim's target if Windows needs it.
@@ -71,7 +73,9 @@ export const runCommand: DoctorRunner = (command, args, signal) =>
     signal.addEventListener('abort', onAbort, { once: true })
     if (signal.aborted) onAbort()
     child.stdout.on('data', collect)
-    child.stderr.on('data', collect)
+    // A dropped stderr is still read, so a full pipe cannot stall the command.
+    if (stderr === 'keep') child.stderr.on('data', collect)
+    else child.stderr.resume()
     child.on('error', (error: NodeJS.ErrnoException) => {
       failure ??= error.code === 'ENOENT' ? MISSING[command] : 'failed'
     })
