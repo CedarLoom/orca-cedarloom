@@ -38,9 +38,10 @@ The CedarLoom panel in Orca's right sidebar fills in, and a bell with a number a
   - **In progress**: the watcher's jobs, each with its repository, issues or pull requests, runtime and start time;
   - **Held**: what the watcher holds back, with its reason and since when;
   - **Start order**: what starts next, from every source (a label or your queue, for example), each with the reason it still waits;
-  - **Queued, not reached by the last poll**: issues in your queue the watcher has not looked at yet.
+  - **Queued, not reached by the last poll**: issues in your queue the watcher has not looked at yet;
+  - **Recently finished**: the last ten tasks that finished in the last 30 days, newest first, each with its outcome, score and hours to merge.
 
-  Each entry with an issue or pull request opens it on GitHub. Without `cedarloom`, the tab says how to install it; the other tabs work as before. The last finished tasks and their scores are not shown yet: the command line has no command that lists them.
+  Each entry with an issue or pull request opens it on GitHub. Without `cedarloom`, the tab says how to install it; the other tabs work as before. A command line without `cedarloom tasks` gets a note to run `cedarloom update` in place of the finished tasks; the rest of the tab works as before.
 - **Maintenance tab** (below the notices while GitHub cannot be read): three buttons that run diagnostics and show their text output. The first two need [Claude Code](https://code.claude.com/docs/en/cli-reference) (`claude`) on this machine, the third the CedarLoom command line (`cedarloom`). They apply no fix and edit none of your files; Claude Code still writes its own files, such as its plan file under `~/.claude/plans/` (or the `plansDirectory` you set).
   - **Run Claude Code doctor** runs `claude doctor`: the installation, settings and connectivity checks. It starts no Claude Code session.
   - **Run skill doctor** runs `claude -p "/skill-doctor"` in plan mode, without saving a transcript and with your hooks turned off (hooks from managed settings still run): which skills load, what they cost and which go unused. It starts a non-interactive Claude Code run and needs Claude Code 2.1.252 or later.

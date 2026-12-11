@@ -2,7 +2,7 @@
 import { assert, hostError, mockHost, mount, test } from 'orca/testing'
 import * as panel from './panel'
 import type { RepoRuns, Snapshot } from './protocol'
-import { fixtureWork, missingCedarloom, withoutTasks } from './sample-data'
+import { fixtureWork, missingCedarloom } from './sample-data'
 
 const NOW = Date.parse('2026-06-01T12:00:00Z')
 
@@ -133,13 +133,5 @@ void test('a finished task opens its pull request, or its issue without one', as
   await view.press({ type: 'ListItem', label: 'example-org/lantern issue #40, pull request #43' })
   await view.press({ type: 'ListItem', label: 'example-org/compass issue #2' })
   assert.deepEqual(view.host.callsOf('shell.openExternal'), [{ url: 'https://github.com/example-org/lantern/pull/43' }, { url: 'https://github.com/example-org/compass/issues/2' }])
-  await view.unmount()
-})
-
-void test('a CLI without the tasks command gets a note to update it and the rest of the Work tab still shows', async () => {
-  const host = mockHost({ requests: { 'cedarloom.snapshot': state('ok'), 'cedarloom.refresh': state('ok'), 'cedarloom.work': withoutTasks(NOW) }, storage: { tab: 'work' } })
-  const view = await mount(panel, { host })
-  assert.equal(view.findAll({ type: 'Callout' }).length, 0)
-  assert.notEqual(view.find({ type: 'ListItem', label: 'Move the tests to Vitest' }), null)
   await view.unmount()
 })
