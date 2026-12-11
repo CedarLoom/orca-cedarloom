@@ -1,5 +1,5 @@
-// The watched repositories, read from the `repositories` setting: `owner/name` entries separated
-// by line breaks, commas or spaces. Only entries matching REPO_PATTERN ever reach gh.
+// The watched repositories, the names `cedarloom watch list --json` prints (src/work.ts). Only
+// names matching REPO_PATTERN ever reach gh.
 
 export const REPO_PATTERN = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/
 
@@ -12,15 +12,14 @@ export function isRepoName(value: string): boolean {
   return REPO_PATTERN.test(value)
 }
 
-export function parseWatchList(setting: unknown): WatchList {
-  const text = typeof setting === 'string' ? setting : ''
+/** The first MAX_REPOS `owner/name` entries, each once; the panel names the rest. */
+export function capRepos(names: readonly string[]): WatchList {
   const repos: string[] = []
   const ignored: string[] = []
-  for (const entry of text.split(/[\s,]+/)) {
-    if (entry === '') continue
-    if (repos.includes(entry)) continue
-    if (isRepoName(entry) && repos.length < MAX_REPOS) repos.push(entry)
-    else ignored.push(entry)
+  for (const name of names) {
+    if (repos.includes(name)) continue
+    if (isRepoName(name) && repos.length < MAX_REPOS) repos.push(name)
+    else ignored.push(name)
   }
   return { repos, ignored }
 }

@@ -39,12 +39,15 @@ export type RepoRuns = {
   ready: number | null
 }
 
-export type SnapshotStatus = 'not-loaded' | 'no-repos' | 'gh-missing' | 'signed-out' | 'rate-limited' | 'ok'
+/** `cedarloom-failed`: `cedarloom watch list` gave no repositories; `watchFailure` says why.
+ *  With `ok`, a `watchFailure` means the CLI warned and the list may be short. */
+export type SnapshotStatus = 'not-loaded' | 'cedarloom-failed' | 'no-repos' | 'gh-missing' | 'signed-out' | 'rate-limited' | 'ok'
 
 export type Snapshot = {
   status: SnapshotStatus
   refreshedAt: number | null
-  /** Setting entries that are not `owner/name` or come after the first 20; never passed to gh. */
+  watchFailure: WorkFailure | null
+  /** Watched names that are not `owner/name` or come after the first 20; never passed to gh. */
   ignored: string[]
   inbox: InboxItem[]
   runs: RepoRuns[]
@@ -75,9 +78,9 @@ export type WorkStart = { class: string; source: string; repo: string; number: n
  *  outcome (`merged`, `closed`, `failed` ...), score from 0 to 100, end time, and time to merge in ms (null unless merged). */
 export type WorkTask = { repo: string; issue: number | null; pr: number | null; outcome: string; score: number; ended: number; toMerge: number | null }
 
-/** Why a Work read failed: a doctor failure of the command, or `bad_output` for JSON of another shape.
+/** Why a `cedarloom` read failed: a doctor failure of the command, or `bad_output` for JSON of another shape.
  *  `too_old`: the CLI has no `tasks` command yet. */
-export type WorkFailure = { command: 'overview' | 'queue' | 'tasks'; code: DoctorFailure | 'bad_output'; exitStatus: number | null }
+export type WorkFailure = { command: 'overview' | 'queue' | 'tasks' | 'watch list'; code: DoctorFailure | 'bad_output'; exitStatus: number | null }
 
 /** The Work tab's data. `unreached`: queued issues (`owner/repo#n`) the watcher's last poll did not reach.
  *  `finished`: the last ten finished tasks, newest first, or why their read failed. */
@@ -99,7 +102,7 @@ declare module 'orca' {
     'cedarloom.work': { output: Work }
     /** The last snapshot, without running gh. */
     'cedarloom.snapshot': { output: Snapshot }
-    /** Runs gh for every watched repository (or joins the refresh already running). */
+    /** Runs `cedarloom watch list --json`, then gh for every watched repository (or joins the refresh already running). */
     'cedarloom.refresh': { output: Snapshot }
   }
   interface PluginPanelEvents {

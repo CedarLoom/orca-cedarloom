@@ -26,7 +26,8 @@ function openKey(key: string): Promise<void> | undefined {
   return match?.[1] === undefined ? undefined : openOnGitHub(match[1], 'issues', Number(match[2]))
 }
 
-function Failure(props: { failure: WorkFailure }) {
+/** Why a `cedarloom` read failed; the Inbox and Runs tabs show it too. */
+export function CedarloomFailure(props: { failure: WorkFailure }) {
   const { command, code, exitStatus } = props.failure
   if (code === 'cedarloom-missing') {
     return (
@@ -88,7 +89,7 @@ function Finished(props: { finished: WorkTask[] | WorkFailure }) {
   if (Array.isArray(finished)) {
     return <Section title="Recently finished" empty="No task finished in the last 30 days.">{finished.map((task) => <TaskItem task={task} />)}</Section>
   }
-  if (finished.code !== 'too_old') return <Failure failure={finished} />
+  if (finished.code !== 'too_old') return <CedarloomFailure failure={finished} />
   return <Text muted size="xs">Update the CedarLoom command line with cedarloom update to list finished tasks.</Text>
 }
 
@@ -126,5 +127,5 @@ export function WorkTab() {
   if (loading) return <Spinner label="Reading the watcher" />
   if (error !== null) return <Callout tone="danger" title="Request failed">{`Error code: ${error}`}</Callout>
   if (work === null) return null
-  return work.failure === null ? <WorkLists work={work} /> : <Failure failure={work.failure} />
+  return work.failure === null ? <WorkLists work={work} /> : <CedarloomFailure failure={work.failure} />
 }

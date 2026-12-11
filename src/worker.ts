@@ -1,18 +1,15 @@
 // The plugin's worker. With a status bar item, Orca keeps it running while the plugin is enabled:
-// it refreshes on start, every 5 minutes, when the repositories setting changes and when a panel
-// asks. It only reads: gh list and view calls, the plugin's own settings and storage, the doctors
+// it refreshes on start, every 5 minutes and when a panel asks. It only reads: `cedarloom watch
+// list` and gh list and view calls on each refresh, the plugin's own storage, and the doctors
 // (claude, cedarloom) and the Work tab's cedarloom reads when a panel asks for them.
 import type { OrcaWorkerApi } from 'orca/worker'
 import { isDoctorName, runCommand, runDoctor, type DoctorRunner } from './claude-doctor'
 import { runGh, type GhRunner } from './gh-runner'
 import type { Snapshot } from './protocol'
 import { emptySnapshot, refresh } from './refresh'
-import { parseWatchList } from './repositories'
 import { MAX_WORK_OUTPUT_BYTES, readWork, type CedarloomRunner } from './work'
 
 export const REFRESH_EVERY_MS = 5 * 60 * 1000
-/** The setting that lists the watched repositories. */
-export const REPOS_SETTING = 'repositories'
 /** The storage key the panel's tab atom lives under (persist: 'storage'). */
 export const TAB_KEY = 'tab'
 const STATUS_ITEM = 'inbox'
@@ -30,6 +27,7 @@ let stopTimer: (() => void) | null = null
 
 const TOOLTIPS: Record<Snapshot['status'], string> = {
   'not-loaded': 'CedarLoom: loading',
+  'cedarloom-failed': 'CedarLoom: the watched repositories could not be read with cedarloom',
   'no-repos': 'CedarLoom: no repositories watched yet',
   'gh-missing': 'CedarLoom: the GitHub CLI (gh) was not found',
   'signed-out': 'CedarLoom: the GitHub CLI is signed out',
@@ -56,34 +54,23 @@ async function showCount(orca: OrcaWorkerApi, snapshot: Snapshot): Promise<void>
   })
 }
 
-type Refresher = { latest: () => Snapshot; refresh: () => Promise<Snapshot>; invalidate: () => void }
+type Refresher = { latest: () => Snapshot; refresh: () => Promise<Snapshot> }
 
-/** At most one refresh runs: a caller during one gets that one's result. A setting change
- *  during a refresh queues one more, since the running one read the old list. */
-function createRefresher(orca: OrcaWorkerApi, deps: WorkerDeps, onError: (error: unknown) => void): Refresher {
+/** At most one refresh runs: a caller during one gets that one's result. */
+function createRefresher(orca: OrcaWorkerApi, deps: WorkerDeps): Refresher {
   let latest = emptySnapshot('not-loaded', [], null)
   let running: Promise<Snapshot> | null = null
-  let stale = false
-  const begin = (): Promise<Snapshot> => (running ??= once())
   const once = async (): Promise<Snapshot> => {
     try {
-      latest = await refresh(deps.run, parseWatchList(await orca.settings.get(REPOS_SETTING)), deps.now)
+      latest = await refresh(deps.run, deps.cedarloom, deps.now)
     } finally {
       running = null
-      if (stale) {
-        stale = false
-        begin().catch(onError)
-      }
     }
     orca.panels.post('cedarloom.updated', latest)
     await showCount(orca, latest)
     return latest
   }
-  const invalidate = (): void => {
-    if (running === null) begin().catch(onError)
-    else stale = true
-  }
-  return { latest: () => latest, refresh: begin, invalidate }
+  return { latest: () => latest, refresh: () => (running ??= once()) }
 }
 
 function hostError(code: string): Error {
@@ -108,7 +95,7 @@ function handleDoctor(orca: OrcaWorkerApi, doctor: DoctorRunner): void {
 
 export function start(orca: OrcaWorkerApi, deps: WorkerDeps): void {
   const onError = (error: unknown): void => orca.log(`refresh failed: ${String(error)}`)
-  const refresher = createRefresher(orca, deps, onError)
+  const refresher = createRefresher(orca, deps)
   const background = (): void => {
     refresher.refresh().catch(onError)
   }
@@ -122,9 +109,6 @@ export function start(orca: OrcaWorkerApi, deps: WorkerDeps): void {
     const latest = refresher.latest()
     if (latest.status !== 'ok') return TOOLTIPS[latest.status]
     return `${shownCount(latest)} open questions. The CedarLoom panel in the right sidebar shows them.`
-  })
-  orca.settings.onDidChange(({ key }) => {
-    if (key === REPOS_SETTING) refresher.invalidate()
   })
   stopTimer?.()
   stopTimer = deps.every(background, REFRESH_EVERY_MS)

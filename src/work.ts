@@ -1,7 +1,8 @@
-// Reads the local watcher's work for the Work tab: `cedarloom overview --json`,
-// `cedarloom queue --json` and `cedarloom tasks --json`, fixed argument arrays run by runCommand (src/claude-doctor.ts) on
-// stdout alone. All three only read; the JSON is checked field by field before the panel gets it.
+// Reads the local watcher: `cedarloom watch list --json` for each refresh, and for the Work tab
+// `cedarloom overview --json`, `cedarloom queue --json` and `cedarloom tasks --json`. Fixed argument
+// arrays run by runCommand (src/claude-doctor.ts) on stdout alone. All only read; the JSON is checked field by field.
 import type { DoctorResult, Work, WorkFailure, WorkHold, WorkJob, WorkStart, WorkTask } from './protocol'
+import { capRepos, type WatchList } from './repositories'
 
 /** Runs `cedarloom` with one of the arrays below; tests pass their own. */
 export type CedarloomRunner = (args: readonly string[], signal: AbortSignal) => Promise<DoctorResult>
@@ -11,6 +12,7 @@ export const OVERVIEW_ARGS = ['overview', '--json', '--since', '1m'] as const
 export const QUEUE_ARGS = ['queue', '--json'] as const
 // The tasks that ended within 30 days; the command prints every unfinished task as well.
 export const TASKS_ARGS = ['tasks', '--json', '--since', '30d'] as const
+export const WATCH_LIST_ARGS = ['watch', 'list', '--json'] as const
 
 // shortcut: `cedarloom tasks` prints every unfinished task whatever --since, about 1 KiB each; lower the cap once it can leave them out.
 export const MAX_WORK_OUTPUT_BYTES = 16 * 1024 * 1024
@@ -100,12 +102,17 @@ function parseTasks(output: string): WorkTask[] | null {
   return tasks.slice(0, FINISHED_SHOWN)
 }
 
+function parseWatchRepos(output: string): string[] | null {
+  const data = json(output)
+  return isObject(data) ? listOf(data['repos'], (item) => (isObject(item) && isText(item['repo']) ? item['repo'] : null)) : null
+}
+
 function failed(failure: WorkFailure): Work {
   return { failure, watcherRunning: false, jobs: [], held: [], starts: [], unreached: [], finished: [] }
 }
 
-/** The CLI warns on stderr and exits 1 when one of its reads (GitHub, the start order) failed, and
- *  still prints its JSON with that part empty: the rest is worth showing. */
+/** The CLI warns on stderr and exits 1 when one of its reads (GitHub, the start order, an owner's
+ *  repositories) failed, and still prints its JSON with that part empty: the rest is worth showing. */
 const readable = (result: DoctorResult): boolean => result.failure === null || (result.failure === 'failed' && result.exitStatus === 1)
 
 function readTasks(result: DoctorResult): WorkTask[] | WorkFailure {
@@ -122,4 +129,17 @@ export async function readWork(run: CedarloomRunner, signal: AbortSignal): Promi
   const order = readable(queue) ? parseQueue(queue.output) : null
   if (order === null) return failed({ command: 'queue', code: queue.failure ?? 'bad_output', exitStatus: queue.exitStatus })
   return { failure: null, ...work, ...order, finished: readTasks(tasks) }
+}
+
+/** `failure` without a list: no repository could be read. With one: the CLI warned (exit status 1),
+ *  for example when an owner's repositories could not be listed, so the list may be short. */
+export type WatchRead = { list: WatchList | null; failure: WorkFailure | null }
+
+export async function readWatchList(run: CedarloomRunner, signal: AbortSignal): Promise<WatchRead> {
+  const result = await run(WATCH_LIST_ARGS, signal)
+  const names = readable(result) ? parseWatchRepos(result.output) : null
+  const failure: WorkFailure = { command: 'watch list', code: result.failure ?? 'bad_output', exitStatus: result.exitStatus }
+  // An empty list after a warning is no sign that nothing is watched.
+  if (names === null || (names.length === 0 && result.failure !== null)) return { list: null, failure }
+  return { list: capRepos(names), failure: result.failure === null ? null : failure }
 }

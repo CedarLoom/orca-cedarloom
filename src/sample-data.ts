@@ -7,6 +7,7 @@ export function fixtureSnapshot(now: number): Snapshot {
   return {
     status: 'ok',
     refreshedAt: now - 2 * 60 * 1000,
+    watchFailure: null,
     ignored: [],
     inbox: [
       { repo: 'example-org/lantern', number: 42, title: 'Which license should the sample data use?', createdAt: now - 3 * HOUR },
@@ -36,7 +37,7 @@ export function fixtureSnapshot(now: number): Snapshot {
 }
 
 export function stateSnapshot(status: Snapshot['status']): Snapshot {
-  return { status, refreshedAt: null, ignored: [], inbox: [], runs: [], failures: [] }
+  return { status, refreshedAt: null, watchFailure: null, ignored: [], inbox: [], runs: [], failures: [] }
 }
 
 export function fixtureWork(now: number): Work {
@@ -64,6 +65,11 @@ export function fixtureWork(now: number): Work {
 /** The watcher's work as a CLI without the `tasks` command gives it. */
 export function withoutTasks(now: number): Work {
   return { ...fixtureWork(now), finished: { command: 'tasks', code: 'too_old', exitStatus: 2 } }
+}
+
+/** The refresh without the `cedarloom` command. */
+export function missingWatchList(): Snapshot {
+  return { ...stateSnapshot('cedarloom-failed'), watchFailure: { command: 'watch list', code: 'cedarloom-missing', exitStatus: null } }
 }
 
 export function missingCedarloom(): Work {
