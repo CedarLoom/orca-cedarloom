@@ -241,6 +241,31 @@ const QUEUE = `{
   "unreached": ["example-org/lantern#21"]
 }`
 
+// Recorded from `cedarloom tasks --json` (CLI 0.28.0), oldest start first, names, numbers and
+// account ids replaced with invented ones: a merged task, a failed one without a pull request,
+// a merged pull request without an issue, and an unfinished one.
+const TASKS = `[
+  { "repo": "example-org/lantern", "issue": 12, "pr": 44, "outcome": "merged", "start": "2026-05-30T10:00:00.000Z", "end": "2026-05-30T11:30:00.000Z",
+    "phases": { "queued": null, "claimed": null, "build": { "start": "2026-05-30T10:00:00.000Z", "end": "2026-05-30T10:40:00.000Z" }, "push": { "start": "2026-05-30T10:40:00.000Z", "end": "2026-05-30T10:40:00.000Z" }, "ci": [{ "start": "2026-05-30T10:40:10.000Z", "end": "2026-05-30T11:29:50.000Z", "result": "green" }], "review": [], "fix": [], "owner": [], "merge": { "start": "2026-05-30T11:29:50.000Z", "end": "2026-05-30T11:30:00.000Z" } },
+    "counts": { "ciRed": 0, "ciGreen": 1, "findings": { "blocking": 0, "important": 0, "minor": 0 }, "followUps": 0, "conflicts": 0, "questions": 0 },
+    "jobs": [{ "kind": "build", "start": "2026-05-30T10:00:00.000Z", "end": "2026-05-30T10:40:00.000Z", "outcome": null, "runtime": "plain", "host": null, "tokens": null }],
+    "score": 100, "shares": { "time": { "build": 0.444, "ci": 0.556 }, "tokens": null } },
+  { "repo": "example-org/compass", "issue": 3, "pr": null, "outcome": "failed", "start": "2026-05-31T08:00:00.000Z", "end": "2026-05-31T09:00:00.000Z",
+    "phases": { "queued": { "start": "2026-05-31T08:00:00.000Z", "end": "2026-05-31T08:50:00.000Z" }, "claimed": { "start": "2026-05-31T08:50:00.000Z", "end": "2026-05-31T09:00:00.000Z" }, "build": { "start": "2026-05-31T08:50:00.000Z", "end": "2026-05-31T09:00:00.000Z" }, "push": null, "ci": [], "review": [], "fix": [], "owner": [], "merge": null },
+    "counts": { "ciRed": 0, "ciGreen": 0, "findings": { "blocking": 0, "important": 0, "minor": 0 }, "followUps": 0, "conflicts": 0, "questions": 0 },
+    "jobs": [{ "kind": "build", "start": "2026-05-31T08:50:00.000Z", "end": "2026-05-31T09:00:00.000Z", "outcome": "failed", "runtime": "plain", "host": null, "tokens": [{ "host": "claude", "model": "claude-opus-5-5", "account": "0a1b2c3d4e5f", "input_tokens": 40, "output_tokens": 8000, "cache_creation_input_tokens": 70000, "cache_read_input_tokens": 1000000 }] }],
+    "score": 41, "shares": { "time": { "queued": 0.833, "build": 0.167 }, "tokens": { "build": 1 } } },
+  { "repo": "example-org/harbor", "issue": null, "pr": 40, "outcome": "merged", "start": "2026-05-31T10:00:00.000Z", "end": "2026-06-01T12:00:00.000Z",
+    "phases": { "queued": null, "claimed": null, "build": null, "push": null, "ci": [{ "start": "2026-05-31T10:00:00.000Z", "end": "2026-05-31T10:20:00.000Z", "result": "red" }], "review": [], "fix": [{ "start": "2026-05-31T10:20:00.000Z", "end": "2026-05-31T11:00:00.000Z", "kind": "follow-up" }], "owner": [], "merge": { "start": "2026-06-01T11:59:00.000Z", "end": "2026-06-01T12:00:00.000Z" } },
+    "counts": { "ciRed": 1, "ciGreen": 1, "findings": { "blocking": 0, "important": 1, "minor": 2 }, "followUps": 1, "conflicts": 0, "questions": 0 },
+    "jobs": [{ "kind": "follow-up", "start": "2026-05-31T10:20:00.000Z", "end": "2026-05-31T11:00:00.000Z", "outcome": null, "runtime": "container", "host": null, "tokens": null }],
+    "score": 67, "shares": { "time": { "ci": 0.5, "fix": 0.5 }, "tokens": null } },
+  { "repo": "example-org/lantern", "issue": 21, "pr": null, "outcome": null, "start": "2026-06-01T09:00:00.000Z", "end": null,
+    "phases": { "queued": { "start": "2026-06-01T09:00:00.000Z", "end": null }, "claimed": null, "build": null, "push": null, "ci": [], "review": [], "fix": [], "owner": [], "merge": null },
+    "counts": { "ciRed": 0, "ciGreen": 0, "findings": { "blocking": 0, "important": 0, "minor": 0 }, "followUps": 0, "conflicts": 0, "questions": 0 },
+    "jobs": [], "score": null, "shares": { "time": { "queued": 1 }, "tokens": null } }
+]`
+
 function fakeCedarloom(answers: Record<string, DoctorResult>): { cedarloom: CedarloomRunner; seen: string[][] } {
   const seen: string[][] = []
   const cedarloom: CedarloomRunner = async (args) => {
@@ -252,8 +277,8 @@ function fakeCedarloom(answers: Record<string, DoctorResult>): { cedarloom: Ceda
 
 const ok = (output: string): DoctorResult => ({ failure: null, exitStatus: 0, output })
 
-void test('the Work read runs the overview and the queue and passes on their rows', async () => {
-  const fake = fakeCedarloom({ overview: ok(OVERVIEW), queue: ok(QUEUE) })
+void test('the Work read runs the overview, the queue and the tasks and passes on their rows', async () => {
+  const fake = fakeCedarloom({ overview: ok(OVERVIEW), queue: ok(QUEUE), tasks: ok(TASKS) })
   const worker = await mountWith(fakeGh().run, '', 'work', { cedarloom: fake.cedarloom })
   assert.deepEqual(await worker.request('cedarloom.work'), {
     failure: null,
@@ -270,9 +295,14 @@ void test('the Work read runs the overview and the queue and passes on their row
       { class: 'ready', source: 'queue', repo: 'example-org/compass', number: 3, title: 'Move the tests to Vitest', priority: 'high', held: 'not picked: it waits for room under the worker cap' },
       { class: 'ready', source: 'label', repo: 'example-org/harbor', number: 15, title: 'Build on the next Node.js release', priority: 'low', held: null }
     ],
-    unreached: ['example-org/lantern#21']
+    unreached: ['example-org/lantern#21'],
+    finished: [
+      { repo: 'example-org/harbor', issue: null, pr: 40, outcome: 'merged', score: 67, ended: Date.parse('2026-06-01T12:00:00Z'), toMerge: 26 * 60 * 60 * 1000 },
+      { repo: 'example-org/compass', issue: 3, pr: null, outcome: 'failed', score: 41, ended: Date.parse('2026-05-31T09:00:00Z'), toMerge: null },
+      { repo: 'example-org/lantern', issue: 12, pr: 44, outcome: 'merged', score: 100, ended: Date.parse('2026-05-30T11:30:00Z'), toMerge: 90 * 60 * 1000 }
+    ]
   })
-  assert.deepEqual(fake.seen, [['overview', '--json', '--since', '1m'], ['queue', '--json']])
+  assert.deepEqual(fake.seen, [['overview', '--json', '--since', '1m'], ['queue', '--json'], ['tasks', '--json', '--since', '30d']])
   await worker.deactivate()
 })
 
@@ -284,7 +314,32 @@ void test('an overview that warned (exit status 1) still gives its rows', async 
   await worker.deactivate()
 })
 
-const EMPTY_WORK = { watcherRunning: false, jobs: [], held: [], starts: [], unreached: [] }
+const endedOn = (day: number) => ({ repo: 'example-org/lantern', issue: day, pr: null, outcome: 'failed', start: '2026-05-01T00:00:00.000Z', end: `2026-05-${String(day).padStart(2, '0')}T00:00:00.000Z`, score: 50 })
+
+void test('the finished tasks are the newest ten', async () => {
+  const tasks = ok(JSON.stringify([3, 1, 12, 7, 5, 9, 2, 11, 4, 8, 6, 10].map(endedOn)))
+  const worker = await mountWith(fakeGh().run, '', 'work', { cedarloom: fakeCedarloom({ overview: ok(OVERVIEW), queue: ok(QUEUE), tasks }).cedarloom })
+  const { finished } = await worker.request('cedarloom.work')
+  assert.deepEqual(Array.isArray(finished) ? finished.map((t) => t.issue) : finished, [12, 11, 10, 9, 8, 7, 6, 5, 4, 3])
+  await worker.deactivate()
+})
+
+const TASKS_FAILURES = [
+  ['a CLI without the tasks command (exit status 2)', { failure: 'failed', exitStatus: 2, output: '' }, { command: 'tasks', code: 'too_old', exitStatus: 2 }],
+  ['a finished task without its score', ok('[{"repo": "example-org/lantern", "issue": 1, "pr": 2, "outcome": "merged", "start": "2026-05-30T10:00:00Z", "end": "2026-05-30T11:00:00Z"}]'), { command: 'tasks', code: 'bad_output', exitStatus: 0 }],
+  ['tasks that timed out', { failure: 'timeout', exitStatus: null, output: '' }, { command: 'tasks', code: 'timeout', exitStatus: null }]
+] as const
+
+for (const [name, tasks, finished] of TASKS_FAILURES) {
+  void test(`the rest of the Work read holds when the tasks read fails: ${name}`, async () => {
+    const worker = await mountWith(fakeGh().run, '', 'work', { cedarloom: fakeCedarloom({ overview: ok(OVERVIEW), queue: ok(QUEUE), tasks }).cedarloom })
+    const work = await worker.request('cedarloom.work')
+    assert.deepEqual([work.failure, work.jobs.length, work.held.length, work.starts.length, work.finished], [null, 2, 2, 2, finished])
+    await worker.deactivate()
+  })
+}
+
+const EMPTY_WORK = { watcherRunning: false, jobs: [], held: [], starts: [], unreached: [], finished: [] }
 
 const missing = { failure: 'cedarloom-missing', exitStatus: null, output: '' } as const
 

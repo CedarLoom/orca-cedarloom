@@ -1,9 +1,9 @@
-// The Work tab: what this machine's CedarLoom watcher runs and holds, and its start order, from
-// `cedarloom overview --json` and `cedarloom queue --json`. Read when the tab opens and on Refresh.
+// The Work tab: what this machine's CedarLoom watcher runs and holds, its start order and its last
+// finished tasks, from `cedarloom overview --json`, `cedarloom queue --json` and `cedarloom tasks --json`. Read when the tab opens and on Refresh.
 import { atom, Badge, Callout, Heading, List, ListItem, plugin, read, RelativeTime, Row, set, Spinner, Stack, Text, type OrcaNode } from 'orca'
 import { openOnGitHub } from './github-links'
 import { errorCode } from './host-errors'
-import type { Work, WorkFailure, WorkHold, WorkJob, WorkStart } from './protocol'
+import type { Work, WorkFailure, WorkHold, WorkJob, WorkStart, WorkTask } from './protocol'
 
 type WorkView = { loading: boolean; work: Work | null; error: string | null }
 
@@ -70,6 +70,28 @@ function StartItem(props: { start: WorkStart; position: number }) {
   )
 }
 
+function TaskItem(props: { task: WorkTask }) {
+  const { task } = props
+  const refs = [task.issue === null ? '' : `issue #${task.issue}`, task.pr === null ? '' : `pull request #${task.pr}`].filter((r) => r !== '').join(', ')
+  const toMerge = task.toMerge === null ? '' : `, ${(task.toMerge / 3_600_000).toFixed(1)} h to merge`
+  // A task that ended without a pull request opens its issue.
+  const open = (): Promise<void> => (task.pr === null ? openOnGitHub(task.repo, 'issues', task.issue ?? 0) : openOnGitHub(task.repo, 'pull', task.pr))
+  return (
+    <ListItem title={`${task.repo} ${refs}`} description={`${task.outcome}, score ${task.score}${toMerge}`} onPress={open}>
+      <Text muted size="xs">Finished <RelativeTime at={task.ended} /></Text>
+    </ListItem>
+  )
+}
+
+function Finished(props: { finished: WorkTask[] | WorkFailure }) {
+  const { finished } = props
+  if (Array.isArray(finished)) {
+    return <Section title="Recently finished" empty="No task finished in the last 30 days.">{finished.map((task) => <TaskItem task={task} />)}</Section>
+  }
+  if (finished.code !== 'too_old') return <Failure failure={finished} />
+  return <Text muted size="xs">Update the CedarLoom command line with cedarloom update to list finished tasks.</Text>
+}
+
 function Section(props: { title: string; empty: string; children: OrcaNode[] }) {
   return (
     <Stack gap="xs">
@@ -94,6 +116,7 @@ function WorkLists(props: { work: Work }) {
           {work.unreached.map((at) => <ListItem title={at} onPress={() => openKey(at)} />)}
         </Section>
       )}
+      <Finished finished={work.finished} />
     </Stack>
   )
 }

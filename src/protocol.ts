@@ -71,10 +71,16 @@ export type WorkHold = { at: string; time: number | null; reason: string }
 /** One start of `cedarloom queue --json`, in start order. `held` is null once it started. */
 export type WorkStart = { class: string; source: string; repo: string; number: number | null; title: string; priority: string; held: string | null }
 
-/** Why a Work read failed: a doctor failure of the command, or `bad_output` for JSON of another shape. */
-export type WorkFailure = { command: 'overview' | 'queue'; code: DoctorFailure | 'bad_output'; exitStatus: number | null }
+/** A finished task of `cedarloom tasks --json`: its issue and pull request (either may be null), its
+ *  outcome (`merged`, `closed`, `failed` ...), score from 0 to 100, end time, and time to merge in ms (null unless merged). */
+export type WorkTask = { repo: string; issue: number | null; pr: number | null; outcome: string; score: number; ended: number; toMerge: number | null }
 
-/** The Work tab's data. `unreached`: queued issues (`owner/repo#n`) the watcher's last poll did not reach. */
+/** Why a Work read failed: a doctor failure of the command, or `bad_output` for JSON of another shape.
+ *  `too_old`: the CLI has no `tasks` command yet. */
+export type WorkFailure = { command: 'overview' | 'queue' | 'tasks'; code: DoctorFailure | 'bad_output'; exitStatus: number | null }
+
+/** The Work tab's data. `unreached`: queued issues (`owner/repo#n`) the watcher's last poll did not reach.
+ *  `finished`: the last ten finished tasks, newest first, or why their read failed. */
 export type Work = {
   failure: WorkFailure | null
   watcherRunning: boolean
@@ -82,13 +88,14 @@ export type Work = {
   held: WorkHold[]
   starts: WorkStart[]
   unreached: string[]
+  finished: WorkTask[] | WorkFailure
 }
 
 declare module 'orca' {
   interface PluginRequests {
     /** Runs one doctor on click and answers with its text. */
     'cedarloom.doctor': { input: DoctorName; output: DoctorResult }
-    /** Runs `cedarloom overview --json` and `cedarloom queue --json` for the Work tab. */
+    /** Runs `cedarloom overview --json`, `cedarloom queue --json` and `cedarloom tasks --json` for the Work tab. */
     'cedarloom.work': { output: Work }
     /** The last snapshot, without running gh. */
     'cedarloom.snapshot': { output: Snapshot }
