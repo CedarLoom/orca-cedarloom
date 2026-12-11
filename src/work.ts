@@ -1,7 +1,8 @@
-// Reads the local watcher's work for the Work tab: `cedarloom overview --json` and
-// `cedarloom queue --json`, fixed argument arrays run by runCommand (src/claude-doctor.ts) on
-// stdout alone. Both only read; the JSON is checked field by field before the panel gets it.
+// Reads the local watcher: `cedarloom watch list --json` for each refresh, and for the Work tab
+// `cedarloom overview --json` and `cedarloom queue --json`. Fixed argument arrays run by runCommand
+// (src/claude-doctor.ts) on stdout alone. All only read; the JSON is checked field by field.
 import type { DoctorResult, Work, WorkFailure, WorkHold, WorkJob, WorkStart } from './protocol'
+import { capRepos, type WatchList } from './repositories'
 
 /** Runs `cedarloom` with one of the arrays below; tests pass their own. */
 export type CedarloomRunner = (args: readonly string[], signal: AbortSignal) => Promise<DoctorResult>
@@ -9,6 +10,7 @@ export type CedarloomRunner = (args: readonly string[], signal: AbortSignal) => 
 // The tab shows no merges, so the overview reads those of the last minute only.
 export const OVERVIEW_ARGS = ['overview', '--json', '--since', '1m'] as const
 export const QUEUE_ARGS = ['queue', '--json'] as const
+export const WATCH_LIST_ARGS = ['watch', 'list', '--json'] as const
 
 type Json = Record<string, unknown>
 
@@ -74,12 +76,17 @@ function parseQueue(output: string): Pick<Work, 'starts' | 'unreached'> | null {
   return starts === null || unreached === null ? null : { starts, unreached }
 }
 
+function parseWatchRepos(output: string): string[] | null {
+  const data = json(output)
+  return isObject(data) ? listOf(data['repos'], (item) => (isObject(item) && isText(item['repo']) ? item['repo'] : null)) : null
+}
+
 function failed(failure: WorkFailure): Work {
   return { failure, watcherRunning: false, jobs: [], held: [], starts: [], unreached: [] }
 }
 
-/** The CLI warns on stderr and exits 1 when one of its reads (GitHub, the start order) failed, and
- *  still prints its JSON with that part empty: the rest is worth showing. */
+/** The CLI warns on stderr and exits 1 when one of its reads (GitHub, the start order, an owner's
+ *  repositories) failed, and still prints its JSON with that part empty: the rest is worth showing. */
 const readable = (result: DoctorResult): boolean => result.failure === null || (result.failure === 'failed' && result.exitStatus === 1)
 
 export async function readWork(run: CedarloomRunner, signal: AbortSignal): Promise<Work> {
@@ -89,4 +96,17 @@ export async function readWork(run: CedarloomRunner, signal: AbortSignal): Promi
   const order = readable(queue) ? parseQueue(queue.output) : null
   if (order === null) return failed({ command: 'queue', code: queue.failure ?? 'bad_output', exitStatus: queue.exitStatus })
   return { failure: null, ...work, ...order }
+}
+
+/** `failure` without a list: no repository could be read. With one: the CLI warned (exit status 1),
+ *  for example when an owner's repositories could not be listed, so the list may be short. */
+export type WatchRead = { list: WatchList | null; failure: WorkFailure | null }
+
+export async function readWatchList(run: CedarloomRunner, signal: AbortSignal): Promise<WatchRead> {
+  const result = await run(WATCH_LIST_ARGS, signal)
+  const names = readable(result) ? parseWatchRepos(result.output) : null
+  const failure: WorkFailure = { command: 'watch list', code: result.failure ?? 'bad_output', exitStatus: result.exitStatus }
+  // An empty list after a warning is no sign that nothing is watched.
+  if (names === null || (names.length === 0 && result.failure !== null)) return { list: null, failure }
+  return { list: capRepos(names), failure: result.failure === null ? null : failure }
 }

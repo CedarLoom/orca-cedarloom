@@ -1,6 +1,6 @@
 // Runs read-only diagnostics on click: `claude doctor`, the skill doctor and `cedarloom doctor`.
 // Fixed argument arrays (spawn, never a shell), a timeout, an output cap, the home folder.
-// The Work tab's `cedarloom` reads (src/work.ts) run through runCommand too.
+// The refresh's and the Work tab's `cedarloom` reads (src/work.ts) run through runCommand too.
 import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import { StringDecoder } from 'node:string_decoder'

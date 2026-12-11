@@ -2,7 +2,7 @@
 import { assert, test } from 'orca/testing'
 import { runGh } from './gh-runner'
 import { buildArgs, isAllowed } from './gh-shapes'
-import { parseWatchList } from './repositories'
+import { capRepos } from './repositories'
 
 void test('builds the fixed argument shapes', () => {
   assert.deepEqual(buildArgs({ shape: 'inbox', repo: 'example-org/lantern' }), [
@@ -47,8 +47,9 @@ void test('a bad repository name never reaches gh', async () => {
   // Refused before execFile: a spawned gh would answer gh-missing, gh_failed or output instead.
   const results = await Promise.all(bad.map((repo) => runGh(buildArgs({ shape: 'pulls', repo }))))
   assert.deepEqual(results, bad.map(() => ({ ok: false, failure: 'refused' })))
-  assert.deepEqual(parseWatchList('example-org/lantern\n$(whoami)/x, example-org/harbor example-org/lantern'), {
-    repos: ['example-org/lantern', 'example-org/harbor'],
-    ignored: ['$(whoami)/x']
+  const watched = Array.from({ length: 21 }, (_, i) => `example-org/repo-${i + 1}`)
+  assert.deepEqual(capRepos(['$(whoami)/x', ...watched, 'example-org/repo-1']), {
+    repos: watched.slice(0, 20),
+    ignored: ['$(whoami)/x', 'example-org/repo-21']
   })
 })

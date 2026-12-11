@@ -10,6 +10,7 @@ You need:
 
 - Orca 1.4.248 or later.
 - The [GitHub CLI](https://cli.github.com/) (`gh`), signed in once with `gh auth login`.
+- The CedarLoom command line (`cedarloom`) in a release newer than 0.28.0, the first with `cedarloom watch list`, installed with `npm install --global @cedarloom/cli`.
 
 Then:
 
@@ -21,7 +22,7 @@ Then:
 
    The plugin runs its own code, so Orca does not install it yet. It prints what the plugin may do and a command to approve it, ending in `--approve` and a code. Read the list, then run that command.
 
-2. In Orca's Settings, under Plugins, CedarLoom, fill in **Watched repositories**: one repository per line, written as `owner/name` (for example `CedarLoom/cedarloom`), at most 20.
+2. Watch your repositories with `cedarloom watch add <owner/name>`, or every repository of an owner with `cedarloom watch add <owner>`. The panel reads the repositories the CedarLoom watcher polls from `cedarloom watch list --json`, at most 20.
 
 ## What you see next
 
@@ -34,20 +35,20 @@ The CedarLoom panel in Orca's right sidebar fills in, and a bell with a number a
   - how many issues carry `cl:ready-for-agent`, the label that lets an agent start on an issue.
 
   A repository whose default branch fails comes first.
-- **Work tab**, from the CedarLoom command line (`cedarloom`, installed with `npm install --global @cedarloom/cli`):
+- **Work tab**, from the CedarLoom command line:
   - **In progress**: the watcher's jobs, each with its repository, issues or pull requests, runtime and start time;
   - **Held**: what the watcher holds back, with its reason and since when;
   - **Start order**: what starts next, from every source (a label or your queue, for example), each with the reason it still waits;
   - **Queued, not reached by the last poll**: issues in your queue the watcher has not looked at yet.
 
-  Each entry with an issue or pull request opens it on GitHub. Without `cedarloom`, the tab says how to install it; the other tabs work as before. The last finished tasks and their scores are not shown yet: the command line has no command that lists them.
+  Each entry with an issue or pull request opens it on GitHub. The last finished tasks and their scores are not shown yet: the command line has no command that lists them.
 - **Maintenance tab** (below the notices while GitHub cannot be read): three buttons that run diagnostics and show their text output. The first two need [Claude Code](https://code.claude.com/docs/en/cli-reference) (`claude`) on this machine, the third the CedarLoom command line (`cedarloom`). They apply no fix and edit none of your files; Claude Code still writes its own files, such as its plan file under `~/.claude/plans/` (or the `plansDirectory` you set).
   - **Run Claude Code doctor** runs `claude doctor`: the installation, settings and connectivity checks. It starts no Claude Code session.
   - **Run skill doctor** runs `claude -p "/skill-doctor"` in plan mode, without saving a transcript and with your hooks turned off (hooks from managed settings still run): which skills load, what they cost and which go unused. It starts a non-interactive Claude Code run and needs Claude Code 2.1.252 or later.
   - **Run CedarLoom doctor** runs `cedarloom doctor`: one line per check of your CedarLoom setup, such as the installed plugin, the gh login, the machine config, the repository rulesets and the watcher. Install the command with `npm install --global @cedarloom/cli`.
 - **Status bar**: the number of open questions in the Inbox, in the warning color while any are open. Click it to switch the panel to the Inbox tab.
 
-The plugin reads GitHub again when Orca starts, when you open the panel, when you press Refresh, when you change the repository list, and every 5 minutes. The Work tab reads the watcher when you open the tab and when you press Refresh on it.
+The plugin reads the watched repositories and GitHub again when Orca starts, when you open the panel, when you press Refresh, and every 5 minutes. The Work tab reads the watcher when you open the tab and when you press Refresh on it.
 
 ## When something is wrong
 
@@ -56,7 +57,10 @@ The plugin reads GitHub again when Orca starts, when you open the panel, when yo
 | GitHub CLI not found | Install `gh`, sign in with `gh auth login`, then press Refresh. |
 | GitHub CLI signed out | Run `gh auth login` in a terminal, then press Refresh. |
 | GitHub rate limit reached | GitHub limits how often you may ask it. Wait up to an hour, then press Refresh. |
-| Ignored entries | A line in **Watched repositories** is not `owner/name`, or comes after the first 20. Fix or remove it. |
+| CedarLoom command line not found | Install it with `npm install --global @cedarloom/cli`, then press Refresh. The Inbox, Runs and Work tabs say this. |
+| No repositories watched | Watch one with `cedarloom watch add <owner/name>`, then press Refresh. |
+| Watch list may be short | `cedarloom watch list` could not list every watched repository, for example an owner's while `gh` is signed out. Run it in a terminal to see why. |
+| Repositories not read | The watcher polls more than 20 repositories: the panel reads the first 20 by name and lists the rest. |
 
 ## What the plugin runs
 
@@ -69,6 +73,8 @@ Only these `gh` commands, each stopped after 20 seconds or 2 MiB of output. `<re
 | `gh pr list --repo=<repo> --state=open --limit=50 --json=number,title,isDraft,reviewDecision,statusCheckRollup` | open pull requests |
 | `gh repo view --json=defaultBranchRef -- <repo>` | the name of the default branch |
 | `gh run list --repo=<repo> --branch=<branch> --event=push --limit=100 --json=workflowName,status,conclusion,createdAt` | the checks on the default branch |
+
+On each refresh, before the `gh` commands, `cedarloom watch list --json` runs in your home folder, stopped after 55 seconds or 128 KiB of output (stdout alone). It only reads: it lists the repositories the watcher polls, and asks GitHub through `gh` for those of each watched owner.
 
 When the Work tab opens and when you press Refresh on it, these `cedarloom` commands run in your home folder, each stopped after 55 seconds or 128 KiB of output (stdout alone, since the tab reads it as JSON). Both only read; the overview asks GitHub through `gh` once.
 
