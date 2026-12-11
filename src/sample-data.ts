@@ -53,8 +53,18 @@ export function fixtureWork(now: number): Work {
       { class: 'ready', source: 'queue', repo: 'example-org/compass', number: 3, title: 'Move the tests to Vitest', priority: 'high', held: 'not picked: it waits for room under the worker cap' },
       { class: 'ready', source: 'label', repo: 'example-org/harbor', number: 15, title: 'Build on the next Node.js release', priority: 'low', held: 'not picked: it waits for room under the worker cap' }
     ],
-    unreached: ['example-org/lantern#21']
+    unreached: ['example-org/lantern#21'],
+    finished: [
+      { repo: 'example-org/lantern', issue: 40, pr: 43, outcome: 'merged', score: 92, ended: now - 3 * HOUR, toMerge: 90 * 60 * 1000 },
+      { repo: 'example-org/compass', issue: 2, pr: null, outcome: 'failed', score: 41, ended: now - 20 * HOUR, toMerge: null },
+      { repo: 'example-org/harbor', issue: null, pr: 11, outcome: 'merged', score: 67, ended: now - 2 * 24 * HOUR, toMerge: 26 * HOUR }
+    ]
   }
+}
+
+/** The watcher's work as a CLI without the `tasks` command gives it. */
+export function withoutTasks(now: number): Work {
+  return { ...fixtureWork(now), finished: { command: 'tasks', code: 'too_old', exitStatus: 2 } }
 }
 
 /** The refresh without the `cedarloom` command. */
@@ -69,6 +79,7 @@ export function missingCedarloom(): Work {
     jobs: [],
     held: [],
     starts: [],
-    unreached: []
+    unreached: [],
+    finished: []
   }
 }

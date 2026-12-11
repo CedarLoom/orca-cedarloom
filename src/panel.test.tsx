@@ -131,3 +131,12 @@ void test('cedarloom missing: each tab says how to install it, the doctors stay 
   assert.notEqual(maintenance.find({ type: 'Button', text: /skill doctor/ }), null)
   await maintenance.unmount()
 })
+
+void test('a finished task opens its pull request, or its issue without one', async () => {
+  const host = mockHost({ requests: { 'cedarloom.snapshot': state('ok'), 'cedarloom.refresh': state('ok'), 'cedarloom.work': fixtureWork(NOW) }, storage: { tab: 'work' } })
+  const view = await mount(panel, { host })
+  await view.press({ type: 'ListItem', label: 'example-org/lantern issue #40, pull request #43' })
+  await view.press({ type: 'ListItem', label: 'example-org/compass issue #2' })
+  assert.deepEqual(view.host.callsOf('shell.openExternal'), [{ url: 'https://github.com/example-org/lantern/pull/43' }, { url: 'https://github.com/example-org/compass/issues/2' }])
+  await view.unmount()
+})

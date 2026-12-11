@@ -45,14 +45,15 @@ function isAtLeast(version: readonly number[], since: readonly number[]): boolea
 
 const ENV = { ...process.env, NO_COLOR: '1' }
 
-/** `stderr: 'drop'` keeps stdout alone in `output`, for a command whose stdout is JSON. */
-export const runCommand = (command: DoctorCommand, args: readonly string[], signal: AbortSignal, stderr: 'keep' | 'drop' = 'keep'): Promise<DoctorResult> =>
+/** `jsonCap` marks a command whose stdout is JSON: `output` keeps stdout alone, up to that many bytes. */
+export const runCommand = (command: DoctorCommand, args: readonly string[], signal: AbortSignal, jsonCap?: number): Promise<DoctorResult> =>
   new Promise((resolve) => {
     // `claude doctor` reads the settings of its working directory without a trust prompt.
     // shortcut: without a shell, Windows cannot start npm's `cedarloom.cmd` shim; resolve the shim's target if Windows needs it.
     const child = spawn(command, [...args], { cwd: homedir(), env: ENV, windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'] })
     const chunks: Buffer[] = []
     let bytes = 0
+    const maxBytes = jsonCap ?? MAX_DOCTOR_OUTPUT_BYTES
     let failure: DoctorFailure | null = null
     // SIGKILL cannot be ignored; closing the pipes lets `close` fire even while a grandchild holds them.
     const stop = (reason: DoctorFailure): void => {
@@ -63,7 +64,7 @@ export const runCommand = (command: DoctorCommand, args: readonly string[], sign
     }
     // stdout and stderr share one byte budget.
     const collect = (chunk: Buffer): void => {
-      const room = MAX_DOCTOR_OUTPUT_BYTES - bytes
+      const room = maxBytes - bytes
       chunks.push(chunk.subarray(0, Math.max(room, 0)))
       bytes += chunk.length
       if (chunk.length > room) stop('too_large')
@@ -74,7 +75,7 @@ export const runCommand = (command: DoctorCommand, args: readonly string[], sign
     if (signal.aborted) onAbort()
     child.stdout.on('data', collect)
     // A dropped stderr is still read, so a full pipe cannot stall the command.
-    if (stderr === 'keep') child.stderr.on('data', collect)
+    if (jsonCap === undefined) child.stderr.on('data', collect)
     else child.stderr.resume()
     child.on('error', (error: NodeJS.ErrnoException) => {
       failure ??= error.code === 'ENOENT' ? MISSING[command] : 'failed'

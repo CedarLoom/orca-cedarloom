@@ -39,9 +39,10 @@ The CedarLoom panel in Orca's right sidebar fills in, and a bell with a number a
   - **In progress**: the watcher's jobs, each with its repository, issues or pull requests, runtime and start time;
   - **Held**: what the watcher holds back, with its reason and since when;
   - **Start order**: what starts next, from every source (a label or your queue, for example), each with the reason it still waits;
-  - **Queued, not reached by the last poll**: issues in your queue the watcher has not looked at yet.
+  - **Queued, not reached by the last poll**: issues in your queue the watcher has not looked at yet;
+  - **Recently finished**: the last ten tasks that finished in the last 30 days, newest first, each with its outcome, score and hours to merge.
 
-  Each entry with an issue or pull request opens it on GitHub. The last finished tasks and their scores are not shown yet: the command line has no command that lists them.
+  Each entry with an issue or pull request opens it on GitHub. A command line without `cedarloom tasks` gets a note to run `cedarloom update` in place of the finished tasks; the rest of the tab works as before.
 - **Maintenance tab** (below the notices while GitHub cannot be read): three buttons that run diagnostics and show their text output. The first two need [Claude Code](https://code.claude.com/docs/en/cli-reference) (`claude`) on this machine, the third the CedarLoom command line (`cedarloom`). They apply no fix and edit none of your files; Claude Code still writes its own files, such as its plan file under `~/.claude/plans/` (or the `plansDirectory` you set).
   - **Run Claude Code doctor** runs `claude doctor`: the installation, settings and connectivity checks. It starts no Claude Code session.
   - **Run skill doctor** runs `claude -p "/skill-doctor"` in plan mode, without saving a transcript and with your hooks turned off (hooks from managed settings still run): which skills load, what they cost and which go unused. It starts a non-interactive Claude Code run and needs Claude Code 2.1.252 or later.
@@ -74,14 +75,15 @@ Only these `gh` commands, each stopped after 20 seconds or 2 MiB of output. `<re
 | `gh repo view --json=defaultBranchRef -- <repo>` | the name of the default branch |
 | `gh run list --repo=<repo> --branch=<branch> --event=push --limit=100 --json=workflowName,status,conclusion,createdAt` | the checks on the default branch |
 
-On each refresh, before the `gh` commands, `cedarloom watch list --json` runs in your home folder, stopped after 55 seconds or 128 KiB of output (stdout alone). It only reads: it lists the repositories the watcher polls, and asks GitHub through `gh` for those of each watched owner.
+On each refresh, before the `gh` commands, `cedarloom watch list --json` runs in your home folder, stopped after 55 seconds or 16 MiB of output (stdout alone). It only reads: it lists the repositories the watcher polls, and asks GitHub through `gh` for those of each watched owner.
 
-When the Work tab opens and when you press Refresh on it, these `cedarloom` commands run in your home folder, each stopped after 55 seconds or 128 KiB of output (stdout alone, since the tab reads it as JSON). Both only read; the overview asks GitHub through `gh` once.
+When the Work tab opens and when you press Refresh on it, these `cedarloom` commands run in your home folder, each stopped after 55 seconds or 16 MiB of output (stdout alone, since the tab reads it as JSON). All three only read; the overview asks GitHub through `gh` once.
 
 | Command | Shows |
 | --- | --- |
 | `cedarloom overview --json --since 1m` | the watcher's state, its jobs and what it holds |
 | `cedarloom queue --json` | the start order and the queued issues the last poll did not reach |
+| `cedarloom tasks --json --since 30d` | the last ten tasks that finished in the last 30 days, with their scores |
 
 On a click in the Maintenance tab, and only then, these `claude` and `cedarloom` commands run in your home folder, each stopped after 55 seconds or 128 KiB of output (stdout and stderr together):
 

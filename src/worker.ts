@@ -7,7 +7,7 @@ import { isDoctorName, runCommand, runDoctor, type DoctorRunner } from './claude
 import { runGh, type GhRunner } from './gh-runner'
 import type { Snapshot } from './protocol'
 import { emptySnapshot, refresh } from './refresh'
-import { readWork, type CedarloomRunner } from './work'
+import { MAX_WORK_OUTPUT_BYTES, readWork, type CedarloomRunner } from './work'
 
 export const REFRESH_EVERY_MS = 5 * 60 * 1000
 /** The storage key the panel's tab atom lives under (persist: 'storage'). */
@@ -119,7 +119,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   start(orca, {
     run: runGh,
     doctor: runCommand,
-    cedarloom: (args, signal) => runCommand('cedarloom', args, signal, 'drop'),
+    cedarloom: (args, signal) => runCommand('cedarloom', args, signal, MAX_WORK_OUTPUT_BYTES),
     now: Date.now,
     every: (tick, ms) => {
       const timer = setInterval(tick, ms)
