@@ -98,9 +98,15 @@ export async function readWork(run: CedarloomRunner, signal: AbortSignal): Promi
   return { failure: null, ...work, ...order }
 }
 
-/** The repositories the watcher polls, or why `cedarloom watch list` gave none. */
-export async function readWatchList(run: CedarloomRunner, signal: AbortSignal): Promise<WatchList | WorkFailure> {
+/** `failure` without a list: no repository could be read. With one: the CLI warned (exit status 1),
+ *  for example when an owner's repositories could not be listed, so the list may be short. */
+export type WatchRead = { list: WatchList | null; failure: WorkFailure | null }
+
+export async function readWatchList(run: CedarloomRunner, signal: AbortSignal): Promise<WatchRead> {
   const result = await run(WATCH_LIST_ARGS, signal)
   const names = readable(result) ? parseWatchRepos(result.output) : null
-  return names === null ? { command: 'watch list', code: result.failure ?? 'bad_output', exitStatus: result.exitStatus } : capRepos(names)
+  const failure: WorkFailure = { command: 'watch list', code: result.failure ?? 'bad_output', exitStatus: result.exitStatus }
+  // An empty list after a warning is no sign that nothing is watched.
+  if (names === null || (names.length === 0 && result.failure !== null)) return { list: null, failure }
+  return { list: capRepos(names), failure: result.failure === null ? null : failure }
 }

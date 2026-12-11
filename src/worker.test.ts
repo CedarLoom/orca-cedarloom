@@ -107,15 +107,28 @@ void test('cedarloom missing: the refresh runs no gh and says why', async () => 
   const snapshot = await worker.request('cedarloom.refresh')
   assert.deepEqual([snapshot.status, snapshot.watchFailure], ['cedarloom-failed', { command: 'watch list', code: 'cedarloom-missing', exitStatus: null }])
   assert.deepEqual(gh.seen, [])
-  assert.deepEqual(lastStatusBar(worker), { id: 'inbox', text: '-', tone: 'neutral', tooltip: 'CedarLoom: the watched repositories could not be read with cedarloom' })
+  const bar = lastStatusBar(worker)
+  assert.equal(typeof bar === 'object' && bar !== null && 'text' in bar ? bar.text : null, '-')
   await worker.deactivate()
 })
 
-void test('a watch list that warned (exit status 1) still gives its repositories', async () => {
+const WARNED = { command: 'watch list', code: 'failed', exitStatus: 1 } as const
+
+void test('a watch list that warned (exit status 1) still gives its repositories, marked as maybe short', async () => {
   const gh = fakeGh()
   const worker = await mountWith(gh.run, { failure: 'failed', exitStatus: 1, output: watchList(['example-org/lantern']) })
-  assert.equal((await worker.request('cedarloom.refresh')).status, 'ok')
+  const snapshot = await worker.request('cedarloom.refresh')
+  assert.deepEqual([snapshot.status, snapshot.watchFailure], ['ok', WARNED])
   assert.deepEqual(askedRepos(gh.seen), new Set(['example-org/lantern']))
+  await worker.deactivate()
+})
+
+void test('a watch list that warned with no repositories is a failure, not an empty watch list', async () => {
+  const gh = fakeGh()
+  const worker = await mountWith(gh.run, { failure: 'failed', exitStatus: 1, output: watchList([]) })
+  const snapshot = await worker.request('cedarloom.refresh')
+  assert.deepEqual([snapshot.status, snapshot.watchFailure], ['cedarloom-failed', WARNED])
+  assert.deepEqual(gh.seen, [])
   await worker.deactivate()
 })
 

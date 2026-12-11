@@ -39,7 +39,8 @@ export type RepoRuns = {
   ready: number | null
 }
 
-/** `cedarloom-failed`: `cedarloom watch list` gave no repositories; `watchFailure` says why. */
+/** `cedarloom-failed`: `cedarloom watch list` gave no repositories; `watchFailure` says why.
+ *  With `ok`, a `watchFailure` means the CLI warned and the list may be short. */
 export type SnapshotStatus = 'not-loaded' | 'cedarloom-failed' | 'no-repos' | 'gh-missing' | 'signed-out' | 'rate-limited' | 'ok'
 
 export type Snapshot = {

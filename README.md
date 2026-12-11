@@ -10,7 +10,7 @@ You need:
 
 - Orca 1.4.248 or later.
 - The [GitHub CLI](https://cli.github.com/) (`gh`), signed in once with `gh auth login`.
-- The CedarLoom command line (`cedarloom`), installed with `npm install --global @cedarloom/cli`.
+- The CedarLoom command line (`cedarloom`) in a release newer than 0.28.0, the first with `cedarloom watch list`, installed with `npm install --global @cedarloom/cli`.
 
 Then:
 
@@ -59,6 +59,7 @@ The plugin reads the watched repositories and GitHub again when Orca starts, whe
 | GitHub rate limit reached | GitHub limits how often you may ask it. Wait up to an hour, then press Refresh. |
 | CedarLoom command line not found | Install it with `npm install --global @cedarloom/cli`, then press Refresh. The Inbox, Runs and Work tabs say this. |
 | No repositories watched | Watch one with `cedarloom watch add <owner/name>`, then press Refresh. |
+| Watch list may be short | `cedarloom watch list` could not list every watched repository, for example an owner's while `gh` is signed out. Run it in a terminal to see why. |
 | Repositories not read | The watcher polls more than 20 repositories: the panel reads the first 20 by name and lists the rest. |
 
 ## What the plugin runs

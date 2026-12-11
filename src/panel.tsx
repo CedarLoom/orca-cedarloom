@@ -103,6 +103,9 @@ function Notices(props: { state: Snapshot }) {
     <Stack gap="sm">
       {error === null ? null : <Callout tone="danger" title="Refresh failed">{`Error code: ${error}`}</Callout>}
       {notReady === undefined ? null : <Callout tone={notReady.tone} title={notReady.title}>{notReady.text}</Callout>}
+      {state.status === 'ok' && state.watchFailure !== null ? (
+        <Callout tone="warning" title="Watch list may be short">Run cedarloom watch list in a terminal to see which repositories it could not list.</Callout>
+      ) : null}
       {state.ignored.length === 0 ? null : (
         <Callout tone="warning" title="Repositories not read">{`After the first 20 watched, or not an owner/name: ${state.ignored.join(', ')}`}</Callout>
       )}
@@ -131,7 +134,7 @@ function Body(props: { state: Snapshot }) {
   }
   if (state.status === 'not-loaded') return read(refreshing) ? <Spinner label="Loading" /> : null
   if (!hasTabs(state)) return null
-  const failure = state.watchFailure
+  const failure = state.status === 'cedarloom-failed' ? state.watchFailure : null
   return (
     <Tabs label="CedarLoom views" value={read(tab)} onChange={selectTab}>
       <Tab value="inbox" label={failure === null ? `Inbox (${state.inbox.length})` : 'Inbox'} icon="bell">

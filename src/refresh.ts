@@ -73,12 +73,12 @@ function loadInTurn(run: GhRunner, repos: readonly string[]): Promise<Gathered> 
 
 export async function refresh(run: GhRunner, cedarloom: CedarloomRunner, now: () => number): Promise<Snapshot> {
   // Nothing cancels a refresh; runCommand still stops `cedarloom` after its timeout.
-  const watch = await readWatchList(cedarloom, new AbortController().signal)
-  if ('command' in watch) return { ...emptySnapshot('cedarloom-failed', [], now()), watchFailure: watch }
+  const { list: watch, failure: watchFailure } = await readWatchList(cedarloom, new AbortController().signal)
+  if (watch === null) return { ...emptySnapshot('cedarloom-failed', [], now()), watchFailure }
   if (watch.repos.length === 0) return emptySnapshot('no-repos', watch.ignored, now())
   const { stop, loads } = await loadInTurn(run, watch.repos)
   if (stop !== null) return emptySnapshot(stop, watch.ignored, now())
-  const snapshot = emptySnapshot('ok', watch.ignored, null)
+  const snapshot = { ...emptySnapshot('ok', watch.ignored, null), watchFailure }
   for (const { repo, load } of loads) {
     snapshot.inbox.push(...load.inbox)
     snapshot.runs.push(load.runs)

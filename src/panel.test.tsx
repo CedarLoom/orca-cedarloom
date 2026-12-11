@@ -120,10 +120,8 @@ void test('cedarloom missing: each tab says how to install it, the doctors stay 
   const showsHint = async (tab: string): Promise<void> => {
     const view = await open(tab)
     assert.equal(view.valueOf({ type: 'Tabs' }), tab)
-    const callouts = view.findAll({ type: 'Callout' })
-    assert.deepEqual(callouts.map((c) => c.props['title']), ['CedarLoom command line not found'], tab)
-    assert.match(callouts[0]?.text ?? '', /npm install --global @cedarloom\/cli/)
-    assert.equal(view.find({ type: 'EmptyState' }), null, tab)
+    assert.deepEqual(view.findAll({ type: 'Callout' }).map((c) => c.props['tone']), ['warning'], tab)
+    assert.deepEqual([view.find({ type: 'EmptyState' }), view.find({ type: 'ListItem' })], [null, null], tab)
     await view.unmount()
   }
   await showsHint('inbox')

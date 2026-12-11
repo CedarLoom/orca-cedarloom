@@ -14,6 +14,7 @@ const partial: Snapshot = {
   ...normal,
   runs: normal.runs.filter((r) => r.repo !== 'example-org/compass'),
   failures: [{ repo: 'example-org/compass', part: 'branch', code: 'timeout' }],
+  watchFailure: { command: 'watch list', code: 'failed', exitStatus: 1 },
   ignored: ['not a repository']
 }
 
