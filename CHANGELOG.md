@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0](https://github.com/CedarLoom/orca-cedarloom/compare/v0.4.0...v0.5.0) (2026-12-11)
+
+
+### Features
+
+* recent finished tasks with scores in the Work tab ([#64](https://github.com/CedarLoom/orca-cedarloom/issues/64)) ([4c6859f](https://github.com/CedarLoom/orca-cedarloom/commit/4c6859f497d24bfcba817a9f4fd3d8bacfb6ee74))
+* the Inbox and Runs tabs read the watched repositories from cedarloom ([#65](https://github.com/CedarLoom/orca-cedarloom/issues/65)) ([072db79](https://github.com/CedarLoom/orca-cedarloom/commit/072db79bfccc872f64e8710cde706b4671f5a40a))
+
 ## [0.4.0](https://github.com/CedarLoom/orca-cedarloom/compare/v0.3.0...v0.4.0) (2026-12-10)
 
 
