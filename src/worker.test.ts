@@ -35,9 +35,21 @@ function fakeGh(fail: Record<string, GhFailure> = {}, override: Record<string, s
 const noClaude: DoctorRunner = () => Promise.reject(new Error('claude must not run'))
 const noCedarloom: CedarloomRunner = () => Promise.reject(new Error('cedarloom must not run'))
 
-async function mountWith(gh: GhRunner, repositories: string, tab = 'runs', commands: { doctor?: DoctorRunner; cedarloom?: CedarloomRunner } = {}) {
-  const host = mockHost({ settings: { repositories }, storage: { tab } })
-  const deps = { run: gh, doctor: noClaude, cedarloom: noCedarloom, ...commands, now: () => NOW, every: () => () => undefined }
+const ok = (output: string): DoctorResult => ({ failure: null, exitStatus: 0, output })
+
+/** `cedarloom watch list --json` output, in the shape the CLI prints. */
+const watchList = (repos: readonly string[]): string => JSON.stringify({ repos: repos.map((repo) => ({ repo, paused: false, merge: true })) })
+
+/** `watch` answers `cedarloom watch list --json` (the names, or a failed run); any other cedarloom call goes to `cedarloom`. */
+async function mountWith(gh: GhRunner, watch: readonly string[] | DoctorResult, tab = 'runs', commands: { doctor?: DoctorRunner; cedarloom?: CedarloomRunner } = {}) {
+  const host = mockHost({ storage: { tab } })
+  const other = commands.cedarloom ?? noCedarloom
+  const cedarloom: CedarloomRunner = async (args, signal) => {
+    if (args[0] !== 'watch') return other(args, signal)
+    assert.deepEqual(args, ['watch', 'list', '--json'])
+    return 'failure' in watch ? watch : ok(watchList(watch))
+  }
+  const deps = { run: gh, doctor: noClaude, ...commands, cedarloom, now: () => NOW, every: () => () => undefined }
   const main = { default: (orca: OrcaWorkerApi) => start(orca, deps) }
   return mountWorker(main, { host, commands: ['cedarloom.showInbox'] })
 }
@@ -53,7 +65,7 @@ function lastStatusBar(worker: Awaited<ReturnType<typeof mountWith>>): unknown {
 }
 
 void test('reads every watched repository and shows the inbox count', async () => {
-  const worker = await mountWith(fakeGh().run, 'example-org/lantern')
+  const worker = await mountWith(fakeGh().run, ['example-org/lantern'])
   const snapshot = await worker.request('cedarloom.refresh')
   assert.equal(snapshot.status, 'ok')
   assert.deepEqual(snapshot.inbox.map((i) => i.number), [9, 7])
@@ -73,9 +85,43 @@ void test('reads every watched repository and shows the inbox count', async () =
   await worker.deactivate()
 })
 
+/** The repositories gh was asked about. */
+function askedRepos(seen: string[][]): Set<string> {
+  const repos = seen.map((args) => args.find((a) => a.startsWith('--repo='))?.slice('--repo='.length) ?? args[args.indexOf('--') + 1] ?? '')
+  return new Set(repos)
+}
+
+void test('repositories from cedarloom: gh reads exactly the watched ones', async () => {
+  const gh = fakeGh()
+  const worker = await mountWith(gh.run, ['example-org/lantern', 'example-org/harbor', 'other-org/compass'])
+  const snapshot = await worker.request('cedarloom.refresh')
+  assert.equal(snapshot.status, 'ok')
+  assert.deepEqual(askedRepos(gh.seen), new Set(['example-org/lantern', 'example-org/harbor', 'other-org/compass']))
+  assert.deepEqual(snapshot.runs.map((r) => r.repo), ['example-org/lantern', 'example-org/harbor', 'other-org/compass'])
+  await worker.deactivate()
+})
+
+void test('cedarloom missing: the refresh runs no gh and says why', async () => {
+  const gh = fakeGh()
+  const worker = await mountWith(gh.run, { failure: 'cedarloom-missing', exitStatus: null, output: '' })
+  const snapshot = await worker.request('cedarloom.refresh')
+  assert.deepEqual([snapshot.status, snapshot.watchFailure], ['cedarloom-failed', { command: 'watch list', code: 'cedarloom-missing', exitStatus: null }])
+  assert.deepEqual(gh.seen, [])
+  assert.deepEqual(lastStatusBar(worker), { id: 'inbox', text: '-', tone: 'neutral', tooltip: 'CedarLoom: the watched repositories could not be read with cedarloom' })
+  await worker.deactivate()
+})
+
+void test('a watch list that warned (exit status 1) still gives its repositories', async () => {
+  const gh = fakeGh()
+  const worker = await mountWith(gh.run, { failure: 'failed', exitStatus: 1, output: watchList(['example-org/lantern']) })
+  assert.equal((await worker.request('cedarloom.refresh')).status, 'ok')
+  assert.deepEqual(askedRepos(gh.seen), new Set(['example-org/lantern']))
+  await worker.deactivate()
+})
+
 void test('without repositories it runs no gh at all', async () => {
   const gh = fakeGh()
-  const worker = await mountWith(gh.run, '  \n')
+  const worker = await mountWith(gh.run, [])
   assert.equal((await worker.request('cedarloom.refresh')).status, 'no-repos')
   assert.deepEqual(gh.seen, [])
   assert.deepEqual(lastStatusBar(worker), { id: 'inbox', text: '-', tone: 'neutral', tooltip: 'CedarLoom: no repositories watched yet' })
@@ -85,7 +131,7 @@ void test('without repositories it runs no gh at all', async () => {
 for (const failure of ['gh-missing', 'signed-out', 'rate-limited'] as const) {
   void test(`${failure} stops the refresh with one state`, async () => {
     const gh = fakeGh({ 'needs-owner': failure })
-    const worker = await mountWith(gh.run, 'example-org/lantern example-org/harbor')
+    const worker = await mountWith(gh.run, ['example-org/lantern', 'example-org/harbor'])
     const snapshot = await worker.request('cedarloom.refresh')
     assert.deepEqual([snapshot.status, snapshot.inbox, snapshot.runs], [failure, [], []])
     // The refresh stops at the first repository.
@@ -96,7 +142,7 @@ for (const failure of ['gh-missing', 'signed-out', 'rate-limited'] as const) {
 }
 
 void test('a failed call is reported with its repository and code, the rest still shows', async () => {
-  const worker = await mountWith(fakeGh({ pr: 'timeout', repo: 'not_found' }).run, 'example-org/lantern')
+  const worker = await mountWith(fakeGh({ pr: 'timeout', repo: 'not_found' }).run, ['example-org/lantern'])
   const snapshot = await worker.request('cedarloom.refresh')
   assert.equal(snapshot.status, 'ok')
   assert.deepEqual(snapshot.failures, [
@@ -111,7 +157,7 @@ void test('a failed call is reported with its repository and code, the rest stil
 })
 
 void test('a failed or capped inbox read marks the count as possibly short', async () => {
-  const failedInbox = await mountWith(fakeGh({ 'needs-owner': 'timeout' }).run, 'example-org/lantern')
+  const failedInbox = await mountWith(fakeGh({ 'needs-owner': 'timeout' }).run, ['example-org/lantern'])
   assert.deepEqual((await failedInbox.request('cedarloom.refresh')).failures, [{ repo: 'example-org/lantern', part: 'inbox', code: 'timeout' }])
   assert.deepEqual(lastStatusBar(failedInbox), {
     id: 'inbox',
@@ -122,7 +168,7 @@ void test('a failed or capped inbox read marks the count as possibly short', asy
   assert.equal(await failedInbox.command('cedarloom.showInbox'), '0? open questions. The CedarLoom panel in the right sidebar shows them.')
   await failedInbox.deactivate()
   const full = JSON.stringify(Array.from({ length: 100 }, (_, i) => ({ number: i + 1, title: 'Q', createdAt: '2026-05-30T12:00:00Z' })))
-  const capped = await mountWith(fakeGh({}, { 'needs-owner': full }).run, 'example-org/lantern')
+  const capped = await mountWith(fakeGh({}, { 'needs-owner': full }).run, ['example-org/lantern'])
   assert.deepEqual((await capped.request('cedarloom.refresh')).failures, [{ repo: 'example-org/lantern', part: 'inbox', code: 'capped' }])
   assert.deepEqual(lastStatusBar(capped), {
     id: 'inbox',
@@ -134,14 +180,14 @@ void test('a failed or capped inbox read marks the count as possibly short', asy
 })
 
 void test('the status bar command names an unknown state instead of a zero count', async () => {
-  const worker = await mountWith(fakeGh({ 'needs-owner': 'signed-out' }).run, 'example-org/lantern')
+  const worker = await mountWith(fakeGh({ 'needs-owner': 'signed-out' }).run, ['example-org/lantern'])
   await worker.request('cedarloom.refresh')
   assert.equal(await worker.command('cedarloom.showInbox'), 'CedarLoom: the GitHub CLI is signed out')
   await worker.deactivate()
 })
 
 void test('the status bar command selects the Inbox tab', async () => {
-  const worker = await mountWith(fakeGh().run, 'example-org/lantern')
+  const worker = await mountWith(fakeGh().run, ['example-org/lantern'])
   await worker.command('cedarloom.showInbox')
   assert.equal(worker.host.data().storage['tab'], 'inbox')
   await worker.deactivate()
@@ -171,7 +217,7 @@ const SKILL_DOCTOR_CASES = [
 for (const [version, result, calls] of SKILL_DOCTOR_CASES) {
   void test(`the skill doctor runs only after the version check (${version})`, async () => {
     const fake = fakeClaude(version)
-    const worker = await mountWith(fakeGh().run, '', 'runs', { doctor: fake.claude })
+    const worker = await mountWith(fakeGh().run, [], 'runs', { doctor: fake.claude })
     assert.deepEqual(await worker.request('cedarloom.doctor', 'skills'), result)
     assert.deepEqual(fake.seen, calls)
     await worker.deactivate()
@@ -180,7 +226,7 @@ for (const [version, result, calls] of SKILL_DOCTOR_CASES) {
 
 void test('the Claude Code doctor runs claude doctor; an unknown doctor runs nothing', async () => {
   const fake = fakeClaude('2.1.300 (Claude Code)')
-  const worker = await mountWith(fakeGh().run, '', 'runs', { doctor: fake.claude })
+  const worker = await mountWith(fakeGh().run, [], 'runs', { doctor: fake.claude })
   assert.deepEqual(await worker.request('cedarloom.doctor', 'claude'), { failure: null, exitStatus: 0, output: 'doctor' })
   await assert.rejects(worker.request('cedarloom.doctor', JSON.parse('"doctor --fix"')), (error) => error instanceof Error && 'code' in error && error.code === 'invalid_params')
   assert.deepEqual(fake.seen, [['claude', 'doctor']])
@@ -189,7 +235,7 @@ void test('the Claude Code doctor runs claude doctor; an unknown doctor runs not
 
 void test('the CedarLoom doctor runs cedarloom doctor', async () => {
   const fake = fakeClaude('2.1.300 (Claude Code)')
-  const worker = await mountWith(fakeGh().run, '', 'runs', { doctor: fake.claude })
+  const worker = await mountWith(fakeGh().run, [], 'runs', { doctor: fake.claude })
   assert.deepEqual(await worker.request('cedarloom.doctor', 'cedarloom'), { failure: null, exitStatus: 0, output: 'doctor' })
   assert.deepEqual(fake.seen, [['cedarloom', 'doctor']])
   await worker.deactivate()
@@ -205,7 +251,7 @@ void test('a second doctor request during a run is refused', async () => {
       pending.push(() => resolve(result))
     })
   }
-  const worker = await mountWith(fakeGh().run, '', 'runs', { doctor: claude })
+  const worker = await mountWith(fakeGh().run, [], 'runs', { doctor: claude })
   const first = worker.request('cedarloom.doctor', 'claude')
   await assert.rejects(worker.request('cedarloom.doctor', 'claude'), (error) => error instanceof Error && 'code' in error && error.code === 'conflict')
   pending.forEach((finish) => finish())
@@ -250,11 +296,9 @@ function fakeCedarloom(answers: Record<string, DoctorResult>): { cedarloom: Ceda
   return { cedarloom, seen }
 }
 
-const ok = (output: string): DoctorResult => ({ failure: null, exitStatus: 0, output })
-
 void test('the Work read runs the overview and the queue and passes on their rows', async () => {
   const fake = fakeCedarloom({ overview: ok(OVERVIEW), queue: ok(QUEUE) })
-  const worker = await mountWith(fakeGh().run, '', 'work', { cedarloom: fake.cedarloom })
+  const worker = await mountWith(fakeGh().run, [], 'work', { cedarloom: fake.cedarloom })
   assert.deepEqual(await worker.request('cedarloom.work'), {
     failure: null,
     watcherRunning: true,
@@ -278,7 +322,7 @@ void test('the Work read runs the overview and the queue and passes on their row
 
 void test('an overview that warned (exit status 1) still gives its rows', async () => {
   const warned = { failure: 'failed', exitStatus: 1, output: OVERVIEW } as const
-  const worker = await mountWith(fakeGh().run, '', 'work', { cedarloom: fakeCedarloom({ overview: warned, queue: ok(QUEUE) }).cedarloom })
+  const worker = await mountWith(fakeGh().run, [], 'work', { cedarloom: fakeCedarloom({ overview: warned, queue: ok(QUEUE) }).cedarloom })
   const work = await worker.request('cedarloom.work')
   assert.deepEqual([work.failure, work.jobs.length, work.held.length, work.starts.length], [null, 2, 2, 2])
   await worker.deactivate()
@@ -297,7 +341,7 @@ const WORK_FAILURES = [
 
 for (const [name, answers, failure] of WORK_FAILURES) {
   void test(`a Work read fails without rows: ${name}`, async () => {
-    const worker = await mountWith(fakeGh().run, '', 'work', { cedarloom: fakeCedarloom(answers).cedarloom })
+    const worker = await mountWith(fakeGh().run, [], 'work', { cedarloom: fakeCedarloom(answers).cedarloom })
     assert.deepEqual(await worker.request('cedarloom.work'), { failure, ...EMPTY_WORK })
     await worker.deactivate()
   })

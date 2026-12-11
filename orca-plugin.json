@@ -36,23 +36,9 @@
         "tooltip": "CedarLoom: open questions for you",
         "command": "cedarloom.showInbox"
       }
-    ],
-    "settings": [
-      {
-        "key": "repositories",
-        "title": "Watched repositories",
-        "description": "One owner/name per line. The panel and the status bar read their issues, pull requests and runs with the GitHub CLI.",
-        "type": "string",
-        "multiline": true,
-        "maxLength": 2000,
-        "placeholder": "owner/name"
-      }
     ]
   },
   "capabilities": [
-    {
-      "kind": "settings:own"
-    },
     {
       "kind": "storage:own"
     }

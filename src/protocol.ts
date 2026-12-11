@@ -39,12 +39,14 @@ export type RepoRuns = {
   ready: number | null
 }
 
-export type SnapshotStatus = 'not-loaded' | 'no-repos' | 'gh-missing' | 'signed-out' | 'rate-limited' | 'ok'
+/** `cedarloom-failed`: `cedarloom watch list` gave no repositories; `watchFailure` says why. */
+export type SnapshotStatus = 'not-loaded' | 'cedarloom-failed' | 'no-repos' | 'gh-missing' | 'signed-out' | 'rate-limited' | 'ok'
 
 export type Snapshot = {
   status: SnapshotStatus
   refreshedAt: number | null
-  /** Setting entries that are not `owner/name` or come after the first 20; never passed to gh. */
+  watchFailure: WorkFailure | null
+  /** Watched names that are not `owner/name` or come after the first 20; never passed to gh. */
   ignored: string[]
   inbox: InboxItem[]
   runs: RepoRuns[]
@@ -71,8 +73,8 @@ export type WorkHold = { at: string; time: number | null; reason: string }
 /** One start of `cedarloom queue --json`, in start order. `held` is null once it started. */
 export type WorkStart = { class: string; source: string; repo: string; number: number | null; title: string; priority: string; held: string | null }
 
-/** Why a Work read failed: a doctor failure of the command, or `bad_output` for JSON of another shape. */
-export type WorkFailure = { command: 'overview' | 'queue'; code: DoctorFailure | 'bad_output'; exitStatus: number | null }
+/** Why a `cedarloom` read failed: a doctor failure of the command, or `bad_output` for JSON of another shape. */
+export type WorkFailure = { command: 'overview' | 'queue' | 'watch list'; code: DoctorFailure | 'bad_output'; exitStatus: number | null }
 
 /** The Work tab's data. `unreached`: queued issues (`owner/repo#n`) the watcher's last poll did not reach. */
 export type Work = {
@@ -92,7 +94,7 @@ declare module 'orca' {
     'cedarloom.work': { output: Work }
     /** The last snapshot, without running gh. */
     'cedarloom.snapshot': { output: Snapshot }
-    /** Runs gh for every watched repository (or joins the refresh already running). */
+    /** Runs `cedarloom watch list --json`, then gh for every watched repository (or joins the refresh already running). */
     'cedarloom.refresh': { output: Snapshot }
   }
   interface PluginPanelEvents {

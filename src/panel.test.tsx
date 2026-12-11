@@ -2,12 +2,12 @@
 import { assert, hostError, mockHost, mount, test } from 'orca/testing'
 import * as panel from './panel'
 import type { RepoRuns, Snapshot } from './protocol'
-import { fixtureWork, missingCedarloom } from './sample-data'
+import { fixtureWork, missingCedarloom, missingWatchList } from './sample-data'
 
 const NOW = Date.parse('2026-06-01T12:00:00Z')
 
 function state(status: Snapshot['status'], extra: Partial<Snapshot> = {}): Snapshot {
-  return { status, refreshedAt: NOW, ignored: [], inbox: [], runs: [], failures: [], ...extra }
+  return { status, refreshedAt: NOW, watchFailure: null, ignored: [], inbox: [], runs: [], failures: [], ...extra }
 }
 
 function mountWith(snapshot: Snapshot, tab = 'inbox') {
@@ -114,15 +114,22 @@ void test('opening the Work tab reads the watcher; a start opens its issue on gi
   await view.unmount()
 })
 
-void test('without the cedarloom command the Work tab says so and the Inbox still shows', async () => {
-  const inbox = [{ repo: 'example-org/lantern', number: 42, title: 'A question', createdAt: NOW }]
-  const host = mockHost({
-    requests: { 'cedarloom.snapshot': state('ok', { inbox }), 'cedarloom.refresh': state('ok', { inbox }), 'cedarloom.work': missingCedarloom() },
-    storage: { tab: 'work' }
-  })
-  const view = await mount(panel, { host })
-  assert.deepEqual(view.findAll({ type: 'Callout' }).map((c) => c.props['tone']), ['warning'])
-  await view.select({ type: 'Tabs' }, 'inbox')
-  assert.notEqual(view.find({ type: 'ListItem', label: 'A question' }), null)
-  await view.unmount()
+void test('cedarloom missing: each tab says how to install it, the doctors stay in reach', async () => {
+  const requests = { 'cedarloom.snapshot': missingWatchList(), 'cedarloom.refresh': missingWatchList(), 'cedarloom.work': missingCedarloom() }
+  const open = (tab: string) => mount(panel, { host: mockHost({ requests, storage: { tab } }) })
+  const showsHint = async (tab: string): Promise<void> => {
+    const view = await open(tab)
+    assert.equal(view.valueOf({ type: 'Tabs' }), tab)
+    const callouts = view.findAll({ type: 'Callout' })
+    assert.deepEqual(callouts.map((c) => c.props['title']), ['CedarLoom command line not found'], tab)
+    assert.match(callouts[0]?.text ?? '', /npm install --global @cedarloom\/cli/)
+    assert.equal(view.find({ type: 'EmptyState' }), null, tab)
+    await view.unmount()
+  }
+  await showsHint('inbox')
+  await showsHint('runs')
+  await showsHint('work')
+  const maintenance = await open('maintenance')
+  assert.notEqual(maintenance.find({ type: 'Button', text: /skill doctor/ }), null)
+  await maintenance.unmount()
 })

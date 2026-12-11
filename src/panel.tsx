@@ -1,4 +1,5 @@
-// The CedarLoom panel: an Inbox tab and a Runs tab over the snapshot the worker reads with gh,
+// The CedarLoom panel: an Inbox tab and a Runs tab over the snapshot the worker reads with gh for
+// the repositories of `cedarloom watch list`,
 // a Work tab over the local watcher (src/work-tab.tsx), and a Maintenance tab that runs Claude
 // Code's doctors and `cedarloom doctor`.
 // No build step: Orca strips the types and compiles the JSX when the panel loads.
@@ -24,9 +25,9 @@ import { InboxTab } from './inbox-tab'
 import { MaintenanceTab } from './maintenance-tab'
 import type { Snapshot } from './protocol'
 import { RunsTab } from './runs-tab'
-import { loadWork, WorkTab } from './work-tab'
+import { CedarloomFailure, loadWork, WorkTab } from './work-tab'
 
-const snapshot = atom<Snapshot>({ status: 'not-loaded', refreshedAt: null, ignored: [], inbox: [], runs: [], failures: [] })
+const snapshot = atom<Snapshot>({ status: 'not-loaded', refreshedAt: null, watchFailure: null, ignored: [], inbox: [], runs: [], failures: [] })
 const refreshing = atom(false)
 /** The code of the last failed request, if the worker could not answer at all. */
 const requestError = atom<string | null>(null)
@@ -103,7 +104,7 @@ function Notices(props: { state: Snapshot }) {
       {error === null ? null : <Callout tone="danger" title="Refresh failed">{`Error code: ${error}`}</Callout>}
       {notReady === undefined ? null : <Callout tone={notReady.tone} title={notReady.title}>{notReady.text}</Callout>}
       {state.ignored.length === 0 ? null : (
-        <Callout tone="warning" title="Ignored entries">{`Not an owner/name, or after the first 20: ${state.ignored.join(', ')}`}</Callout>
+        <Callout tone="warning" title="Repositories not read">{`After the first 20 watched, or not an owner/name: ${state.ignored.join(', ')}`}</Callout>
       )}
       {state.failures.length === 0 ? null : (
         <Callout tone="danger" title="Incomplete reads">
@@ -114,26 +115,30 @@ function Notices(props: { state: Snapshot }) {
   )
 }
 
+/** Without the watch list, the Inbox and Runs tabs say why, as the Work tab does. */
+const hasTabs = (state: Snapshot): boolean => state.status === 'ok' || state.status === 'cedarloom-failed'
+
 function Body(props: { state: Snapshot }) {
   const { state } = props
   if (state.status === 'no-repos') {
     return (
       <EmptyState
-        icon="settings"
+        icon="terminal"
         title="No repositories watched"
-        description="Add them in Orca's Settings under Plugins, CedarLoom, Watched repositories: one owner/name per line."
+        description="Watch one with cedarloom watch add owner/name in a terminal, then press Refresh."
       />
     )
   }
   if (state.status === 'not-loaded') return read(refreshing) ? <Spinner label="Loading" /> : null
-  if (state.status !== 'ok') return null
+  if (!hasTabs(state)) return null
+  const failure = state.watchFailure
   return (
     <Tabs label="CedarLoom views" value={read(tab)} onChange={selectTab}>
-      <Tab value="inbox" label={`Inbox (${state.inbox.length})`} icon="bell">
-        <InboxTab items={state.inbox} />
+      <Tab value="inbox" label={failure === null ? `Inbox (${state.inbox.length})` : 'Inbox'} icon="bell">
+        {failure === null ? <InboxTab items={state.inbox} /> : <CedarloomFailure failure={failure} />}
       </Tab>
       <Tab value="runs" label="Runs" icon="activity">
-        <RunsTab runs={state.runs} />
+        {failure === null ? <RunsTab runs={state.runs} /> : <CedarloomFailure failure={failure} />}
       </Tab>
       <Tab value="work" label="Work" icon="agent">
         <WorkTab />
@@ -153,7 +158,7 @@ export default function Panel() {
       <Notices state={state} />
       <Body state={state} />
       {/* The doctors need no GitHub: without the tabs they show here. */}
-      {state.status === 'ok' || state.status === 'not-loaded' ? null : <MaintenanceTab />}
+      {hasTabs(state) || state.status === 'not-loaded' ? null : <MaintenanceTab />}
     </Stack>
   )
 }

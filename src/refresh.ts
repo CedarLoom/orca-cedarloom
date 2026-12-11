@@ -1,10 +1,10 @@
-// One refresh: every watched repository's inbox, pull requests, ready count and default branch,
-// read with gh through the runner it is given. A failed call costs only its own part.
+// One refresh: the watched repositories from `cedarloom watch list`, then each one's inbox, pull
+// requests, ready count and default branch, read with gh. A failed gh call costs only its own part.
 import { buildArgs, ISSUE_LIMIT, type GhQuery } from './gh-shapes'
 import type { GhFailure, GhRunner, StopFailure } from './gh-runner'
 import { parseBranch, parseCount, parseDefaultBranch, parseInbox, parsePulls } from './github-data'
 import type { FailureCode, InboxItem, ReadPart, RepoFailure, RepoRuns, Snapshot } from './protocol'
-import type { WatchList } from './repositories'
+import { readWatchList, type CedarloomRunner } from './work'
 
 type Outcome<T> = { ok: true; value: T } | { ok: false; failure: GhFailure }
 
@@ -49,7 +49,7 @@ async function loadRepo(run: GhRunner, repo: string): Promise<RepoLoad> {
 }
 
 export function emptySnapshot(status: Snapshot['status'], ignored: string[], refreshedAt: number | null): Snapshot {
-  return { status, refreshedAt, ignored, inbox: [], runs: [], failures: [] }
+  return { status, refreshedAt, watchFailure: null, ignored, inbox: [], runs: [], failures: [] }
 }
 
 function isRepoCode(failure: GhFailure): failure is FailureCode {
@@ -71,7 +71,10 @@ function loadInTurn(run: GhRunner, repos: readonly string[]): Promise<Gathered> 
   }, start)
 }
 
-export async function refresh(run: GhRunner, watch: WatchList, now: () => number): Promise<Snapshot> {
+export async function refresh(run: GhRunner, cedarloom: CedarloomRunner, now: () => number): Promise<Snapshot> {
+  // Nothing cancels a refresh; runCommand still stops `cedarloom` after its timeout.
+  const watch = await readWatchList(cedarloom, new AbortController().signal)
+  if ('command' in watch) return { ...emptySnapshot('cedarloom-failed', [], now()), watchFailure: watch }
   if (watch.repos.length === 0) return emptySnapshot('no-repos', watch.ignored, now())
   const { stop, loads } = await loadInTurn(run, watch.repos)
   if (stop !== null) return emptySnapshot(stop, watch.ignored, now())
