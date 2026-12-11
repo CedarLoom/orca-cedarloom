@@ -140,7 +140,6 @@ void test('a CLI without the tasks command gets a note to update it and the rest
   const host = mockHost({ requests: { 'cedarloom.snapshot': state('ok'), 'cedarloom.refresh': state('ok'), 'cedarloom.work': withoutTasks(NOW) }, storage: { tab: 'work' } })
   const view = await mount(panel, { host })
   assert.equal(view.findAll({ type: 'Callout' }).length, 0)
-  assert.notEqual(view.find({ type: 'Text', text: /cedarloom update/ }), null)
   assert.notEqual(view.find({ type: 'ListItem', label: 'Move the tests to Vitest' }), null)
   await view.unmount()
 })

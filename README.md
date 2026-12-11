@@ -70,12 +70,13 @@ Only these `gh` commands, each stopped after 20 seconds or 2 MiB of output. `<re
 | `gh repo view --json=defaultBranchRef -- <repo>` | the name of the default branch |
 | `gh run list --repo=<repo> --branch=<branch> --event=push --limit=100 --json=workflowName,status,conclusion,createdAt` | the checks on the default branch |
 
-When the Work tab opens and when you press Refresh on it, these `cedarloom` commands run in your home folder, each stopped after 55 seconds or 128 KiB of output (stdout alone, since the tab reads it as JSON). Both only read; the overview asks GitHub through `gh` once.
+When the Work tab opens and when you press Refresh on it, these `cedarloom` commands run in your home folder, each stopped after 55 seconds or 16 MiB of output (stdout alone, since the tab reads it as JSON). All three only read; the overview asks GitHub through `gh` once.
 
 | Command | Shows |
 | --- | --- |
 | `cedarloom overview --json --since 1m` | the watcher's state, its jobs and what it holds |
 | `cedarloom queue --json` | the start order and the queued issues the last poll did not reach |
+| `cedarloom tasks --json --since 30d` | the last ten tasks that finished in the last 30 days, with their scores |
 
 On a click in the Maintenance tab, and only then, these `claude` and `cedarloom` commands run in your home folder, each stopped after 55 seconds or 128 KiB of output (stdout and stderr together):
 

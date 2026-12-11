@@ -74,10 +74,10 @@ function TaskItem(props: { task: WorkTask }) {
   const { task } = props
   const refs = [task.issue === null ? '' : `issue #${task.issue}`, task.pr === null ? '' : `pull request #${task.pr}`].filter((r) => r !== '').join(', ')
   const toMerge = task.toMerge === null ? '' : `, ${(task.toMerge / 3_600_000).toFixed(1)} h to merge`
-  // A task that ended without a pull request opens its issue.
-  const open = (): Promise<void> => (task.pr === null ? openOnGitHub(task.repo, 'issues', task.issue ?? 0) : openOnGitHub(task.repo, 'pull', task.pr))
+  // A task that ended without a pull request opens its issue; one with neither opens nothing.
+  const [kind, number] = task.pr === null ? (['issues', task.issue] as const) : (['pull', task.pr] as const)
   return (
-    <ListItem title={`${task.repo} ${refs}`} description={`${task.outcome}, score ${task.score}${toMerge}`} onPress={open}>
+    <ListItem title={`${task.repo} ${refs}`.trimEnd()} description={`${task.outcome}, score ${task.score}${toMerge}`} disabled={number === null} onPress={() => openOnGitHub(task.repo, kind, number ?? 0)}>
       <Text muted size="xs">Finished <RelativeTime at={task.ended} /></Text>
     </ListItem>
   )
