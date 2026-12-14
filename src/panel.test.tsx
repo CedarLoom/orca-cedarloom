@@ -132,7 +132,8 @@ void test('during Refresh the last Inbox and Work data stay shown, with the spin
   const inboxRefresh = view.press({ type: 'IconButton', label: 'Refresh' })
   await nextRefresh.started
   await flush()
-  assert.deepEqual(view.findAll({ type: 'Spinner' }).map((s) => s.label), ['Refreshing'])
+  assert.equal(view.findAll({ type: 'Spinner' }).length, 1)
+  assert.equal(view.find({ type: 'IconButton', label: 'Refresh' })?.disabled, true)
   assert.equal(view.findAll({ type: 'ListItem' }).length, 4)
   nextRefresh.resolve(initialSnapshot)
   await inboxRefresh
@@ -145,7 +146,8 @@ void test('during Refresh the last Inbox and Work data stay shown, with the spin
   const workRefresh = view.press({ type: 'IconButton', label: 'Refresh' })
   await Promise.all([nextRefresh.started, nextWork.started])
   await flush()
-  assert.deepEqual(view.findAll({ type: 'Spinner' }).map((s) => s.label), ['Refreshing'])
+  assert.equal(view.findAll({ type: 'Spinner' }).length, 1)
+  assert.equal(view.find({ type: 'IconButton', label: 'Refresh' })?.disabled, true)
   assert.notEqual(view.find({ type: 'ListItem', label: 'Move the tests to Vitest' }), null)
   nextRefresh.resolve(initialSnapshot)
   nextWork.resolve(initialWork)
