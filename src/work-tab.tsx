@@ -1,7 +1,8 @@
 // The Work tab: what this machine's CedarLoom watcher runs and holds, its start order and its last
-// finished tasks, from `cedarloom overview --json`, `cedarloom queue --json` and `cedarloom tasks --json`. Read when the tab opens and on Refresh.
-import { atom, Badge, Callout, Heading, List, ListItem, plugin, read, RelativeTime, Row, set, Spinner, Stack, Text, type OrcaNode } from 'orca'
-import { openOnGitHub } from './github-links'
+// finished tasks, from `cedarloom overview --json --since 1m`, `cedarloom queue --json` and
+// `cedarloom tasks --json --since 30d`. Read when the tab opens and on Refresh.
+import { atom, Badge, Callout, Heading, List, ListItem, plugin, read, RelativeTime, Row, set, Stack, Text, type OrcaNode } from 'orca'
+import { isRepoName, openOnGitHub, openRepoRef } from './github-links'
 import { errorCode } from './host-errors'
 import type { Work, WorkFailure, WorkHold, WorkJob, WorkStart, WorkTask } from './protocol'
 
@@ -9,24 +10,21 @@ type WorkView = { loading: boolean; work: Work | null; error: string | null }
 
 const view = atom<WorkView>({ loading: false, work: null, error: null })
 
+export function isWorkLoading(): boolean {
+  return read(view).loading
+}
+
 export async function loadWork(): Promise<void> {
   if (read(view).loading) return
   set(view, { ...read(view), loading: true })
   try {
-    // The overview reads GitHub once through gh; it takes seconds, not minutes.
     set(view, { loading: false, work: await plugin.request('cedarloom.work', undefined, { timeoutMs: 120_000 }), error: null })
   } catch (error: unknown) {
-    set(view, { loading: false, work: null, error: errorCode(error) })
+    set(view, { ...read(view), loading: false, error: errorCode(error) })
   }
 }
 
-/** Opens `owner/repo#n` on GitHub; another log key opens nothing. */
-function openKey(key: string): Promise<void> | undefined {
-  const match = /^([^#\s]+)#(\d+)$/.exec(key)
-  return match?.[1] === undefined ? undefined : openOnGitHub(match[1], 'issues', Number(match[2]))
-}
-
-/** Why a `cedarloom` read failed; the Inbox and Runs tabs show it too. */
+/** Why a `cedarloom` read failed; the Inbox tab shows it too. */
 export function CedarloomFailure(props: { failure: WorkFailure }) {
   const { command, code, exitStatus } = props.failure
   if (code === 'cedarloom-missing') {
@@ -39,12 +37,17 @@ export function CedarloomFailure(props: { failure: WorkFailure }) {
   return <Callout tone="danger" title={`cedarloom ${command} failed`}>{`Error code: ${code}. Exit status: ${exitStatus ?? 'none'}.`}</Callout>
 }
 
-function JobItem(props: { job: WorkJob }) {
+export function JobItem(props: { job: WorkJob }) {
   const { job } = props
   const items = job.numbers.map((n) => `#${n}`).join(', ')
+  const refText = items === '' ? job.repo : `${job.repo} ${items}`
+  const firstNumber = job.numbers[0]
+  const canOpen = firstNumber !== undefined && isRepoName(job.repo)
+  const linkProps = canOpen ? { icon: 'open-external' as const, onPress: () => openOnGitHub(job.repo, 'issues', firstNumber) } : {}
   return (
-    <ListItem title={job.titles.filter((t) => t !== '').join('; ') || `${job.repo} ${items}`} description={`${job.kind}, ${job.repo} ${items}`} onPress={() => openOnGitHub(job.repo, 'issues', job.numbers[0] ?? 0)}>
+    <ListItem title={job.titles.filter((t) => t !== '').join('; ') || refText} description={`${job.kind}, ${refText}`} {...linkProps}>
       <Row gap="xs" wrap>
+        {job.status === 'needs-you' ? <Badge tone="warning">needs-you</Badge> : null}
         {job.sessionProvider === '' ? null : <Badge tone="neutral">{job.sessionProvider}</Badge>}
         {job.started === null ? null : <Text muted size="xs">Started <RelativeTime at={job.started} /></Text>}
       </Row>
@@ -55,7 +58,7 @@ function JobItem(props: { job: WorkJob }) {
 function HoldItem(props: { hold: WorkHold }) {
   const { hold } = props
   return (
-    <ListItem title={hold.reason} description={hold.at} onPress={() => openKey(hold.at)}>
+    <ListItem title={hold.reason} description={hold.at} onPress={() => openRepoRef(hold.at)}>
       {hold.time === null ? null : <Text muted size="xs">Since <RelativeTime at={hold.time} /></Text>}
     </ListItem>
   )
@@ -65,7 +68,7 @@ function StartItem(props: { start: WorkStart; position: number }) {
   const { start } = props
   const at = start.number === null ? start.repo : `${start.repo}#${start.number}`
   return (
-    <ListItem title={start.title} description={`${props.position}. ${at}, ${start.class}, ${start.source}, ${start.priority} priority`} onPress={() => openKey(at)}>
+    <ListItem title={start.title} description={`${props.position}. ${at}, ${start.class}, ${start.source}, ${start.priority} priority`} onPress={() => openRepoRef(at)}>
       <Text muted size="xs">{start.held ?? 'Started'}</Text>
     </ListItem>
   )
@@ -114,7 +117,7 @@ function WorkLists(props: { work: Work }) {
       </Section>
       {work.unreached.length === 0 ? null : (
         <Section title="Queued, not reached by the last poll" empty="">
-          {work.unreached.map((at) => <ListItem title={at} onPress={() => openKey(at)} />)}
+          {work.unreached.map((at) => <ListItem title={at} onPress={() => openRepoRef(at)} />)}
         </Section>
       )}
       <Finished finished={work.finished} />
@@ -122,10 +125,17 @@ function WorkLists(props: { work: Work }) {
   )
 }
 
+function WorkContent(props: { work: Work }) {
+  return props.work.failure === null ? <WorkLists work={props.work} /> : <CedarloomFailure failure={props.work.failure} />
+}
+
 export function WorkTab() {
-  const { loading, work, error } = read(view)
-  if (loading) return <Spinner label="Reading the watcher" />
-  if (error !== null) return <Callout tone="danger" title="Request failed">{`Error code: ${error}`}</Callout>
-  if (work === null) return null
-  return work.failure === null ? <WorkLists work={work} /> : <CedarloomFailure failure={work.failure} />
+  const { work, error } = read(view)
+  if (work === null && error === null) return null
+  return (
+    <Stack gap="md">
+      {error === null ? null : <Callout tone="danger" title="Request failed">{`Error code: ${error}`}</Callout>}
+      {work === null ? null : <WorkContent work={work} />}
+    </Stack>
+  )
 }

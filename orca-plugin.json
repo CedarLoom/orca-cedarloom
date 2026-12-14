@@ -3,7 +3,7 @@
   "id": "cedarloom",
   "name": "CedarLoom",
   "version": "0.5.0",
-  "description": "Shows open CedarLoom owner questions and run state in Orca's sidebar.",
+  "description": "Shows open CedarLoom owner steps and watcher work in Orca's sidebar.",
   "license": "MIT",
   "icon": "assets/icon.png",
   "engines": {
@@ -33,7 +33,7 @@
         "id": "inbox",
         "text": "-",
         "icon": "bell",
-        "tooltip": "CedarLoom: open questions for you",
+        "tooltip": "CedarLoom: open items for you",
         "command": "cedarloom.showInbox"
       }
     ]

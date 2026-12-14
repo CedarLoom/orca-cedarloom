@@ -1,6 +1,6 @@
 # AGENTS.md
 
-The plugin is an Orca `worker-panel` plugin: `orca-plugin.json` is the manifest, `src/panel.tsx` the panel (with `src/inbox-tab.tsx`, `src/runs-tab.tsx`, `src/work-tab.tsx` and `src/maintenance-tab.tsx`), `src/worker.ts` the worker and `src/protocol.ts` the contract between them. The worker reads GitHub through `gh`: `src/gh-shapes.ts` holds the allowed argument shapes, `src/gh-runner.ts` runs them, `src/github-data.ts` parses the output and `src/refresh.ts` builds one snapshot. `src/claude-doctor.ts` runs Claude Code's doctors and `cedarloom doctor` on a click in the Maintenance tab. `src/work.ts` runs `cedarloom watch list --json` for each refresh, and `cedarloom overview --json`, `cedarloom queue --json` and `cedarloom tasks --json` for the Work tab, and checks their JSON. `src/sample-data.ts` is invented data for `src/panel.check.ts`. Orca transpiles the sources when it loads them: there is no build step.
+The plugin is an Orca `worker-panel` plugin: `orca-plugin.json` is the manifest, `src/panel.tsx` the panel (with `src/inbox-tab.tsx` and `src/work-tab.tsx`), `src/worker.ts` the worker and `src/protocol.ts` the contract between them. `src/cedarloom-runner.ts` spawns `cedarloom` with a timeout and stdout cap, never through a shell. `src/work.ts` holds the fixed argument arrays, runs `cedarloom todo --json` and `cedarloom overview --json --since 1m` on each refresh and `cedarloom overview --json --since 1m`, `cedarloom queue --json` and `cedarloom tasks --json --since 30d` for the Work tab, and checks their JSON. `src/github-links.ts` builds checked GitHub URLs, `src/host-errors.ts` extracts host error codes and `src/sample-data.ts` holds invented data for `src/panel.check.ts`. Orca transpiles the sources when it loads them: there is no build step.
 
 ## Commands
 
@@ -17,9 +17,9 @@ CI runs these, actionlint, `reuse lint` and zizmor through `.github/workflows/ch
 ## Rules
 
 - The manifest declares only the capabilities a feature uses; a new capability names its reason in the pull request.
-- The worker only reads: `gh` runs through `execFile` with an argument array that `isAllowed` in `src/gh-shapes.ts` accepts, never through a shell, and nothing writes to GitHub. A new `gh` call adds a shape there and a test in `src/gh-shapes.test.ts`. `claude` and `cedarloom` run through `spawn`, also never through a shell, only with the fixed argument arrays in `src/claude-doctor.ts` and `src/work.ts`, and only on a click, when the Work tab opens or, for `watch list`, on each refresh. Each array only reads.
-- Text from GitHub (titles) goes into text props only, never into `Markdown`, a URL or a command line; links are built from the checked repository name and the number.
-- Check scenarios answer the panel's requests themselves (`requests`), so `orca plugin check` never runs `gh`; their data is invented.
+- The worker only reads: `cedarloom` runs through `spawn` in `src/cedarloom-runner.ts`, never through a shell, only with the fixed argument arrays in `src/work.ts`, on each refresh (`todo`, `overview`) and when the Work tab opens or refreshes (`overview`, `queue`, `tasks`). Each array only reads, and the worker never runs `gh` or `claude` directly.
+- Text from GitHub and `cedarloom` (titles, reasons, targets, commands) goes into text props only, never into `Markdown`, a URL or a command line; links are built from the checked repository name and the number in `src/github-links.ts`.
+- Check scenarios answer the panel's requests themselves (`requests`), so `orca plugin check` never runs `cedarloom`; their data is invented.
 - Pull request titles follow Conventional Commits (`feat:`, `fix:`, `chore:` ...): main is squash-merged and release-please builds the changelog, the `vX.Y.Z` tag and the version in `orca-plugin.json` from them.
 - Every action and reusable workflow is pinned to a full commit SHA with its version comment; each job gets the least `permissions` it needs.
 - No em dashes or emojis in tracked text.

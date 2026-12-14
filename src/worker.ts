@@ -1,23 +1,19 @@
 // The plugin's worker. With a status bar item, Orca keeps it running while the plugin is enabled:
-// it refreshes on start, every 5 minutes and when a panel asks. It only reads: `cedarloom watch
-// list` and gh list and view calls on each refresh, the plugin's own storage, and the doctors
-// (claude, cedarloom) and the Work tab's cedarloom reads when a panel asks for them.
+// it refreshes on start, every 5 minutes and when a panel asks. It only reads: `cedarloom todo`
+// and `cedarloom overview` on each refresh, the plugin's own storage, and the Work tab's cedarloom
+// reads when a panel asks for them.
 import type { OrcaWorkerApi } from 'orca/worker'
-import { isDoctorName, runCommand, runDoctor, type DoctorRunner } from './claude-doctor'
-import { runGh, type GhRunner } from './gh-runner'
-import type { Snapshot } from './protocol'
-import { emptySnapshot, refresh } from './refresh'
-import { MAX_WORK_OUTPUT_BYTES, readWork, type CedarloomRunner } from './work'
+import { runCedarloom, type CedarloomRunner } from './cedarloom-runner'
+import { emptySnapshot, inboxOf, type Snapshot } from './protocol'
+import { readSnapshot, readWork } from './work'
 
 export const REFRESH_EVERY_MS = 5 * 60 * 1000
 /** The storage key the panel's tab atom lives under (persist: 'storage'). */
 export const TAB_KEY = 'tab'
 const STATUS_ITEM = 'inbox'
 
-/** Time, timers, gh and the doctor and cedarloom commands come in from outside, so tests run the worker without them. */
+/** Time, timers and the cedarloom command come in from outside, so tests run the worker without them. */
 export type WorkerDeps = {
-  run: GhRunner
-  doctor: DoctorRunner
   cedarloom: CedarloomRunner
   now: () => number
   every: (tick: () => void, ms: number) => () => void
@@ -25,32 +21,29 @@ export type WorkerDeps = {
 
 let stopTimer: (() => void) | null = null
 
-const TOOLTIPS: Record<Snapshot['status'], string> = {
-  'not-loaded': 'CedarLoom: loading',
-  'cedarloom-failed': 'CedarLoom: the watched repositories could not be read with cedarloom',
-  'no-repos': 'CedarLoom: no repositories watched yet',
-  'gh-missing': 'CedarLoom: the GitHub CLI (gh) was not found',
-  'signed-out': 'CedarLoom: the GitHub CLI is signed out',
-  'rate-limited': 'CedarLoom: GitHub rate limit reached, refresh again in an hour',
-  ok: 'CedarLoom: open questions for you'
+function statusTooltip(snapshot: Snapshot, partial: boolean): string {
+  if (snapshot.status === 'not-loaded') return 'CedarLoom: loading'
+  if (snapshot.status === 'cedarloom-failed') {
+    const missing = !Array.isArray(snapshot.todo) && snapshot.todo.code === 'cedarloom-missing'
+    return missing ? 'CedarLoom: the CedarLoom command line was not found' : 'CedarLoom: could not read the inbox with cedarloom'
+  }
+  return partial ? 'CedarLoom: some reads failed, the count may be short' : 'CedarLoom: open items for you'
 }
 
-/** After a failed or capped inbox read the count may be short: say so instead of a calm zero. */
+/** After a failed or warned read the count may be short: say so instead of a calm zero. */
 function shownCount(snapshot: Snapshot): string {
-  const partial = snapshot.failures.some((f) => f.part === 'inbox')
-  return partial ? `${snapshot.inbox.length}?` : String(snapshot.inbox.length)
+  const { count, partial } = inboxOf(snapshot)
+  return partial ? `${count}?` : String(count)
 }
 
 async function showCount(orca: OrcaWorkerApi, snapshot: Snapshot): Promise<void> {
-  const count = snapshot.inbox.length
+  const { count, partial } = inboxOf(snapshot)
   const known = snapshot.status === 'ok'
-  const shown = shownCount(snapshot)
-  const partial = shown.endsWith('?')
   await orca.host.call('statusBar.update', {
     id: STATUS_ITEM,
-    text: known ? shown : '-',
+    text: known ? shownCount(snapshot) : '-',
     tone: known && (count > 0 || partial) ? 'warning' : 'neutral',
-    tooltip: partial ? 'CedarLoom: some reads failed, the count may be short' : TOOLTIPS[snapshot.status]
+    tooltip: statusTooltip(snapshot, partial)
   })
 }
 
@@ -58,11 +51,12 @@ type Refresher = { latest: () => Snapshot; refresh: () => Promise<Snapshot> }
 
 /** At most one refresh runs: a caller during one gets that one's result. */
 function createRefresher(orca: OrcaWorkerApi, deps: WorkerDeps): Refresher {
-  let latest = emptySnapshot('not-loaded', [], null)
+  let latest = emptySnapshot()
   let running: Promise<Snapshot> | null = null
   const once = async (): Promise<Snapshot> => {
     try {
-      latest = await refresh(deps.run, deps.cedarloom, deps.now)
+      // Nothing cancels a refresh; runCedarloom still stops `cedarloom` after its timeout.
+      latest = await readSnapshot(deps.cedarloom, deps.now, new AbortController().signal)
     } finally {
       running = null
     }
@@ -73,26 +67,6 @@ function createRefresher(orca: OrcaWorkerApi, deps: WorkerDeps): Refresher {
   return { latest: () => latest, refresh: () => (running ??= once()) }
 }
 
-function hostError(code: string): Error {
-  return Object.assign(new Error(code), { code })
-}
-
-/** One doctor at a time: the skill doctor is a Claude Code run, so a second click must not start
- *  another. A closed panel or a timed-out request stops the process. */
-function handleDoctor(orca: OrcaWorkerApi, doctor: DoctorRunner): void {
-  let busy = false
-  orca.panels.handle('cedarloom.doctor', async (name, { signal }) => {
-    if (!isDoctorName(name)) throw hostError('invalid_params')
-    if (busy) throw hostError('conflict')
-    busy = true
-    try {
-      return await runDoctor(name, doctor, signal)
-    } finally {
-      busy = false
-    }
-  })
-}
-
 export function start(orca: OrcaWorkerApi, deps: WorkerDeps): void {
   const onError = (error: unknown): void => orca.log(`refresh failed: ${String(error)}`)
   const refresher = createRefresher(orca, deps)
@@ -101,14 +75,13 @@ export function start(orca: OrcaWorkerApi, deps: WorkerDeps): void {
   }
   orca.panels.handle('cedarloom.snapshot', () => refresher.latest())
   orca.panels.handle('cedarloom.refresh', () => refresher.refresh())
-  handleDoctor(orca, deps.doctor)
-  // Unlike a doctor, a Work read is cheap: two panels may each run one.
   orca.panels.handle('cedarloom.work', (_input, { signal }) => readWork(deps.cedarloom, signal))
   orca.commands.register('cedarloom.showInbox', async () => {
     await orca.storage.set(TAB_KEY, 'inbox')
     const latest = refresher.latest()
-    if (latest.status !== 'ok') return TOOLTIPS[latest.status]
-    return `${shownCount(latest)} open questions. The CedarLoom panel in the right sidebar shows them.`
+    const { partial } = inboxOf(latest)
+    if (latest.status !== 'ok') return statusTooltip(latest, partial)
+    return `${shownCount(latest)} open items. The CedarLoom panel in the right sidebar shows them.`
   })
   stopTimer?.()
   stopTimer = deps.every(background, REFRESH_EVERY_MS)
@@ -117,9 +90,7 @@ export function start(orca: OrcaWorkerApi, deps: WorkerDeps): void {
 
 export default function activate(orca: OrcaWorkerApi): void {
   start(orca, {
-    run: runGh,
-    doctor: runCommand,
-    cedarloom: (args, signal) => runCommand('cedarloom', args, signal, MAX_WORK_OUTPUT_BYTES),
+    cedarloom: runCedarloom,
     now: Date.now,
     every: (tick, ms) => {
       const timer = setInterval(tick, ms)

@@ -1,21 +1,17 @@
-// Reads the local watcher: `cedarloom watch list --json` for each refresh, and for the Work tab
-// `cedarloom overview --json`, `cedarloom queue --json` and `cedarloom tasks --json`. Fixed argument
-// arrays run by runCommand (src/claude-doctor.ts) on stdout alone. All only read; the JSON is checked field by field.
-import type { DoctorResult, Work, WorkFailure, WorkHold, WorkJob, WorkStart, WorkTask } from './protocol'
-import { capRepos, type WatchList } from './repositories'
+// Reads the local watcher and inbox: `cedarloom todo --json` and `cedarloom overview --json --since 1m`
+// on each refresh, and `cedarloom overview --json --since 1m`, `cedarloom queue --json` and
+// `cedarloom tasks --json --since 30d` for the Work tab. Fixed argument arrays run through
+// runCedarloom (src/cedarloom-runner.ts) on stdout alone. All only read; the JSON is checked field by field.
+import type { CedarloomRunner, CommandResult } from './cedarloom-runner'
+import type { Snapshot, TodoStep, Work, WorkFailure, WorkHold, WorkJob, WorkStart, WorkTask } from './protocol'
 
-/** Runs `cedarloom` with one of the arrays below; tests pass their own. */
-export type CedarloomRunner = (args: readonly string[], signal: AbortSignal) => Promise<DoctorResult>
-
-// The tab shows no merges, so the overview reads those of the last minute only.
+export const TODO_ARGS = ['todo', '--json'] as const
+// The panel shows no merges, so the overview reads those of the last minute only.
 export const OVERVIEW_ARGS = ['overview', '--json', '--since', '1m'] as const
 export const QUEUE_ARGS = ['queue', '--json'] as const
 // The tasks that ended within 30 days; the command prints every unfinished task as well.
 export const TASKS_ARGS = ['tasks', '--json', '--since', '30d'] as const
-export const WATCH_LIST_ARGS = ['watch', 'list', '--json'] as const
 
-// shortcut: `cedarloom tasks` prints every unfinished task whatever --since, about 1 KiB each; lower the cap once it can leave them out.
-export const MAX_WORK_OUTPUT_BYTES = 16 * 1024 * 1024
 const FINISHED_SHOWN = 10
 
 type Json = Record<string, unknown>
@@ -38,12 +34,20 @@ function listOf<T>(value: unknown, row: (item: unknown) => T | null): T[] | null
   return rows.length === value.length ? rows : null
 }
 
+function todoStep(item: unknown): TodoStep | null {
+  if (!isObject(item) || !isText(item['kind']) || item['kind'] === '' || !isText(item['target']) || !isText(item['reason'])) return null
+  const rawCommand = item['command']
+  if (rawCommand !== undefined && (!Array.isArray(rawCommand) || !rawCommand.every(isText))) return null
+  return { kind: item['kind'], target: item['target'], reason: item['reason'], command: rawCommand ?? null }
+}
+
 function job(item: unknown): WorkJob | null {
   if (!isObject(item) || !isText(item['repo'])) return null
   const { numbers, titles } = item
   if (!Array.isArray(numbers) || !numbers.every(isNumber) || !Array.isArray(titles) || !titles.every(isText)) return null
   const sessionProvider = textOr(item['sessionProvider'], '')
-  return { kind: textOr(item['kind'], 'job'), repo: item['repo'], numbers, titles, sessionProvider, started: timeOf(item['started']) }
+  const status = textOr(item['status'], '')
+  return { kind: textOr(item['kind'], 'job'), repo: item['repo'], numbers, titles, sessionProvider, status, started: timeOf(item['started']) }
 }
 
 function hold(item: unknown): WorkHold | null {
@@ -76,6 +80,11 @@ function json(output: string): unknown {
   }
 }
 
+function parseTodo(output: string): TodoStep[] | null {
+  const data = json(output)
+  return isObject(data) ? listOf(data['steps'], todoStep) : null
+}
+
 function parseOverview(output: string): Pick<Work, 'watcherRunning' | 'jobs' | 'held'> | null {
   const data = json(output)
   if (!isObject(data) || !isObject(data['health'])) return null
@@ -102,24 +111,38 @@ function parseTasks(output: string): WorkTask[] | null {
   return tasks.slice(0, FINISHED_SHOWN)
 }
 
-function parseWatchRepos(output: string): string[] | null {
-  const data = json(output)
-  return isObject(data) ? listOf(data['repos'], (item) => (isObject(item) && isText(item['repo']) ? item['repo'] : null)) : null
-}
-
 function failed(failure: WorkFailure): Work {
   return { failure, watcherRunning: false, jobs: [], held: [], starts: [], unreached: [], finished: [] }
 }
 
 /** The CLI warns on stderr and exits 1 when one of its reads (GitHub, the start order, an owner's
  *  repositories) failed, and still prints its JSON with that part empty: the rest is worth showing. */
-const readable = (result: DoctorResult): boolean => result.failure === null || (result.failure === 'failed' && result.exitStatus === 1)
+const readable = (result: CommandResult): boolean => result.failure === null || (result.failure === 'failed' && result.exitStatus === 1)
 
-function readTasks(result: DoctorResult): WorkTask[] | WorkFailure {
+function readTodo(result: CommandResult): { todo: TodoStep[] | WorkFailure; partial: boolean } {
+  if (result.failure === 'failed' && result.exitStatus === 2) {
+    return { todo: { command: 'todo', code: 'too_old', exitStatus: 2 }, partial: false }
+  }
+  const steps = readable(result) ? parseTodo(result.output) : null
+  if (steps !== null) return { todo: steps, partial: result.failure !== null }
+  return { todo: { command: 'todo', code: result.failure ?? 'bad_output', exitStatus: result.exitStatus }, partial: false }
+}
+
+function readTasks(result: CommandResult): WorkTask[] | WorkFailure {
   // A CLI without the command exits 2: unknown command.
   if (result.failure === 'failed' && result.exitStatus === 2) return { command: 'tasks', code: 'too_old', exitStatus: 2 }
   const tasks = readable(result) ? parseTasks(result.output) : null
   return tasks ?? { command: 'tasks', code: result.failure ?? 'bad_output', exitStatus: result.exitStatus }
+}
+
+export async function readSnapshot(run: CedarloomRunner, now: () => number, signal: AbortSignal): Promise<Snapshot> {
+  const [todoRes, overviewRes] = await Promise.all([run(TODO_ARGS, signal), run(OVERVIEW_ARGS, signal)])
+  const { todo, partial } = readTodo(todoRes)
+  const overview = readable(overviewRes) ? parseOverview(overviewRes.output) : null
+  const jobs: WorkJob[] | WorkFailure =
+    overview === null ? { command: 'overview', code: overviewRes.failure ?? 'bad_output', exitStatus: overviewRes.exitStatus } : overview.jobs
+  const status: Snapshot['status'] = !Array.isArray(todo) && !Array.isArray(jobs) ? 'cedarloom-failed' : 'ok'
+  return { status, refreshedAt: now(), todo, todoPartial: partial, jobs }
 }
 
 export async function readWork(run: CedarloomRunner, signal: AbortSignal): Promise<Work> {
@@ -129,17 +152,4 @@ export async function readWork(run: CedarloomRunner, signal: AbortSignal): Promi
   const order = readable(queue) ? parseQueue(queue.output) : null
   if (order === null) return failed({ command: 'queue', code: queue.failure ?? 'bad_output', exitStatus: queue.exitStatus })
   return { failure: null, ...work, ...order, finished: readTasks(tasks) }
-}
-
-/** `failure` without a list: no repository could be read. With one: the CLI warned (exit status 1),
- *  for example when an owner's repositories could not be listed, so the list may be short. */
-export type WatchRead = { list: WatchList | null; failure: WorkFailure | null }
-
-export async function readWatchList(run: CedarloomRunner, signal: AbortSignal): Promise<WatchRead> {
-  const result = await run(WATCH_LIST_ARGS, signal)
-  const names = readable(result) ? parseWatchRepos(result.output) : null
-  const failure: WorkFailure = { command: 'watch list', code: result.failure ?? 'bad_output', exitStatus: result.exitStatus }
-  // An empty list after a warning is no sign that nothing is watched.
-  if (names === null || (names.length === 0 && result.failure !== null)) return { list: null, failure }
-  return { list: capRepos(names), failure: result.failure === null ? null : failure }
 }

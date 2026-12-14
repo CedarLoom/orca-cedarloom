@@ -1,13 +1,13 @@
-// The panel over a stand-in worker: each state, untrusted titles, links and the tab order.
+// The panel over a stand-in worker: Inbox items, untrusted text, links, Work tab and Refresh state.
 import { assert, hostError, mockHost, mount, test } from 'orca/testing'
 import * as panel from './panel'
-import type { RepoRuns, Snapshot } from './protocol'
-import { fixtureWork, missingCedarloom, missingWatchList } from './sample-data'
+import type { Snapshot, Work } from './protocol'
+import { emptyOkSnapshot, fixtureSnapshot, fixtureWork, missingCedarloom, missingSnapshot } from './sample-data'
 
 const NOW = Date.parse('2026-06-01T12:00:00Z')
 
-function state(status: Snapshot['status'], extra: Partial<Snapshot> = {}): Snapshot {
-  return { status, refreshedAt: NOW, watchFailure: null, ignored: [], inbox: [], runs: [], failures: [], ...extra }
+function state(extra: Partial<Snapshot> = {}): Snapshot {
+  return { ...emptyOkSnapshot(NOW), ...extra }
 }
 
 function mountWith(snapshot: Snapshot, tab = 'inbox') {
@@ -20,39 +20,59 @@ function mountWith(snapshot: Snapshot, tab = 'inbox') {
 
 const HOSTILE = '<img src=x onerror="alert(1)"> **bold** [click](https://example.invalid) `rm -rf ~`'
 
-void test('untrusted titles render as plain text and links open github.com', async () => {
-  const view = await mountWith(state('ok', { inbox: [{ repo: 'example-org/lantern', number: 42, title: HOSTILE, createdAt: NOW }] }))
-  const item = view.find({ type: 'ListItem', label: HOSTILE })
-  assert.notEqual(item, null)
+void test('untrusted inbox text renders as plain text and links open checked github.com URLs', async () => {
+  const snapshot = state({
+    todo: [
+      { kind: 'needs-owner', target: 'example-org/lantern#42', reason: HOSTILE, command: null },
+      { kind: 'gh-login', target: '', reason: 'gh: not logged in', command: ['gh', 'auth', 'login'] }
+    ],
+    jobs: [
+      { kind: 'follow-up', repo: 'example-org/harbor', numbers: [12], titles: [HOSTILE], sessionProvider: 'orca', status: 'needs-you', started: NOW },
+      { kind: 'worker', repo: 'example-org/compass', numbers: [5], titles: ['Still running'], sessionProvider: 'plain', status: 'running', started: NOW }
+    ]
+  })
+  const view = await mountWith(snapshot)
+  assert.equal(view.findAll({ type: 'ListItem' }).length, 3)
+  assert.equal(view.find({ type: 'ListItem', label: 'Still running' }), null)
   assert.deepEqual([view.findAll({ type: 'Markdown' }).length, view.findAll({ type: 'Link' }).length], [0, 0])
   await view.press({ type: 'ListItem', label: HOSTILE })
-  assert.deepEqual(view.host.callsOf('shell.openExternal'), [{ url: 'https://github.com/example-org/lantern/issues/42' }])
+  // Press the pull request todo step as well (first match is the needs-you job, second is the todo step).
+  const hostileItems = view.findAll({ type: 'ListItem', label: HOSTILE })
+  assert.equal(hostileItems.length, 2)
+  assert.ok(hostileItems[1])
+  await view.press(hostileItems[1])
+  assert.deepEqual(view.host.callsOf('shell.openExternal'), [
+    { url: 'https://github.com/example-org/harbor/issues/12' },
+    { url: 'https://github.com/example-org/lantern/pull/42' }
+  ])
   assert.deepEqual([view.errors, view.refusals], [[], []])
   await view.unmount()
 })
 
-void test('without repositories it shows the empty state and no tabs', async () => {
-  const view = await mountWith(state('no-repos'))
+void test('empty inbox shows EmptyState and keeps only the Inbox and Work tabs', async () => {
+  const view = await mountWith(state())
   assert.notEqual(view.find({ type: 'EmptyState' }), null)
-  assert.equal(view.find({ type: 'Tabs' }), null)
+  assert.deepEqual(view.findAll({ type: 'Tab' }).map((t) => t.props['value']), ['inbox', 'work'])
   await view.unmount()
 })
 
-for (const [status, tone] of [['gh-missing', 'danger'], ['signed-out', 'warning']] as const) {
-  void test(`${status} shows one callout and no tabs`, async () => {
-    const view = await mountWith(state(status))
-    assert.deepEqual(view.findAll({ type: 'Callout' }).map((c) => c.props['tone']), [tone])
-    assert.equal(view.find({ type: 'Tabs' }), null)
-    // The doctors need no GitHub, so they stay in reach.
-    assert.notEqual(view.find({ type: 'Button', text: /skill doctor/ }), null)
-    await view.unmount()
-  })
-}
+void test('a partial empty inbox warns without showing the all-clear EmptyState', async () => {
+  const view = await mountWith(state({ todo: [], todoPartial: true, jobs: [] }))
+  assert.deepEqual(view.findAll({ type: 'Callout' }).map((c) => c.props['tone']), ['warning'])
+  assert.equal(view.find({ type: 'EmptyState' }), null)
+  await view.unmount()
+})
 
-void test('a failed refresh shows its error code, never a stack', async () => {
+void test('a legacy stored tab falls back to the Inbox tab', async () => {
+  const view = await mountWith(fixtureSnapshot(NOW), 'runs')
+  assert.equal(view.valueOf({ type: 'Tabs' }), 'inbox')
+  await view.unmount()
+})
+
+void test('a failed refresh shows its error code, never a stack, and keeps the last inbox', async () => {
   const host = mockHost({
     requests: {
-      'cedarloom.snapshot': state('ok'),
+      'cedarloom.snapshot': fixtureSnapshot(NOW),
       'cedarloom.refresh': () => {
         throw hostError('timeout', 'Error: at worker.ts:12:3')
       }
@@ -63,38 +83,76 @@ void test('a failed refresh shows its error code, never a stack', async () => {
   assert.equal(callout?.props['tone'], 'danger')
   assert.match(callout?.text ?? '', /timeout/)
   assert.equal(/worker\.ts/.test(callout?.text ?? ''), false)
+  assert.equal(view.findAll({ type: 'ListItem' }).length, 4)
   await view.unmount()
 })
 
-function repo(name: string, result: 'passing' | 'failing'): RepoRuns {
-  return { repo: name, branch: { name: 'main', result, running: false }, pulls: [], ready: 0 }
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let markStarted!: () => void
+  const started = new Promise<void>((r) => {
+    markStarted = r
+  })
+  const promise = new Promise<T>((r) => {
+    resolve = r
+  })
+  return { promise, resolve, started, markStarted }
 }
 
-void test('the Runs tab puts a failing default branch first, in the danger tone', async () => {
-  const runs = [repo('example-org/lantern', 'passing'), repo('example-org/harbor', 'failing')]
-  const view = await mountWith(state('ok', { runs }), 'runs')
-  assert.equal(view.valueOf({ type: 'Tabs' }), 'runs')
-  const boxes = view.findAll({ type: 'Box' })
-  assert.deepEqual(boxes.map((b) => b.props['border']), ['danger', true])
-  assert.match(boxes[0]?.text ?? '', /example-org\/harbor/)
-  await view.unmount()
-})
+const flush = (): Promise<void> => new Promise((r) => setImmediate(r))
 
-void test('a failed doctor shows its exit status and its output as text', async () => {
-  const output = '<b>bold</b> **not markdown**'
+void test('during Refresh the last Inbox and Work data stay shown, with the spinner in the header only', async () => {
+  const initialSnapshot = fixtureSnapshot(NOW)
+  const initialWork = fixtureWork(NOW)
+  let nextRefresh = deferred<Snapshot>()
+  let nextWork = deferred<Work>()
+  let refreshCalls = 0
+  let workCalls = 0
   const host = mockHost({
     requests: {
-      'cedarloom.snapshot': state('ok'),
-      'cedarloom.refresh': state('ok'),
-      'cedarloom.doctor': (name) => ({ failure: name === 'skills' ? 'failed' : null, exitStatus: 2, output })
+      'cedarloom.snapshot': initialSnapshot,
+      'cedarloom.refresh': () => {
+        refreshCalls += 1
+        if (refreshCalls === 1) return initialSnapshot
+        nextRefresh.markStarted()
+        return nextRefresh.promise
+      },
+      'cedarloom.work': () => {
+        workCalls += 1
+        if (workCalls === 1) return initialWork
+        nextWork.markStarted()
+        return nextWork.promise
+      }
     },
-    storage: { tab: 'maintenance' }
+    storage: { tab: 'inbox' }
   })
   const view = await mount(panel, { host })
-  await view.press({ type: 'Button', text: /skill doctor/ })
-  assert.match(view.find({ type: 'Callout' })?.text ?? '', /Exit status: 2/)
-  assert.equal(view.find({ type: 'CodeView' })?.props['code'], output)
-  assert.equal(view.findAll({ type: 'Markdown' }).length, 0)
+
+  // Refresh while on Inbox: last Inbox items stay shown, single spinner in header.
+  const inboxRefresh = view.press({ type: 'IconButton', label: 'Refresh' })
+  await nextRefresh.started
+  await flush()
+  assert.equal(view.findAll({ type: 'Spinner' }).length, 1)
+  assert.equal(view.find({ type: 'IconButton', label: 'Refresh' })?.disabled, true)
+  assert.equal(view.findAll({ type: 'ListItem' }).length, 4)
+  nextRefresh.resolve(initialSnapshot)
+  await inboxRefresh
+  assert.equal(view.findAll({ type: 'Spinner' }).length, 0)
+
+  // Switch to Work tab, then press Refresh: last Work data stays shown, single spinner in header only.
+  await view.select({ type: 'Tabs' }, 'work')
+  nextRefresh = deferred<Snapshot>()
+  nextWork = deferred<Work>()
+  const workRefresh = view.press({ type: 'IconButton', label: 'Refresh' })
+  await Promise.all([nextRefresh.started, nextWork.started])
+  await flush()
+  assert.equal(view.findAll({ type: 'Spinner' }).length, 1)
+  assert.equal(view.find({ type: 'IconButton', label: 'Refresh' })?.disabled, true)
+  assert.notEqual(view.find({ type: 'ListItem', label: 'Move the tests to Vitest' }), null)
+  nextRefresh.resolve(initialSnapshot)
+  nextWork.resolve(initialWork)
+  await workRefresh
+  assert.equal(view.findAll({ type: 'Spinner' }).length, 0)
   await view.unmount()
 })
 
@@ -103,7 +161,7 @@ void test('opening the Work tab reads the watcher; a start opens its issue on gi
   const [first] = work.starts
   assert.ok(first)
   const hostile = { ...work, starts: [{ ...first, title: HOSTILE }] }
-  const host = mockHost({ requests: { 'cedarloom.snapshot': state('ok'), 'cedarloom.refresh': state('ok'), 'cedarloom.work': hostile } })
+  const host = mockHost({ requests: { 'cedarloom.snapshot': state(), 'cedarloom.refresh': state(), 'cedarloom.work': hostile } })
   const view = await mount(panel, { host })
   assert.equal(view.find({ type: 'ListItem', label: HOSTILE }), null)
   await view.select({ type: 'Tabs' }, 'work')
@@ -114,26 +172,21 @@ void test('opening the Work tab reads the watcher; a start opens its issue on gi
   await view.unmount()
 })
 
-void test('cedarloom missing: each tab says how to install it, the doctors stay in reach', async () => {
-  const requests = { 'cedarloom.snapshot': missingWatchList(), 'cedarloom.refresh': missingWatchList(), 'cedarloom.work': missingCedarloom() }
-  const open = (tab: string) => mount(panel, { host: mockHost({ requests, storage: { tab } }) })
+void test('cedarloom missing: both Inbox and Work tabs say how to install it once', async () => {
+  const requests = { 'cedarloom.snapshot': missingSnapshot(), 'cedarloom.refresh': missingSnapshot(), 'cedarloom.work': missingCedarloom() }
   const showsHint = async (tab: string): Promise<void> => {
-    const view = await open(tab)
+    const view = await mount(panel, { host: mockHost({ requests, storage: { tab } }) })
     assert.equal(view.valueOf({ type: 'Tabs' }), tab)
     assert.deepEqual(view.findAll({ type: 'Callout' }).map((c) => c.props['tone']), ['warning'], tab)
     assert.deepEqual([view.find({ type: 'EmptyState' }), view.find({ type: 'ListItem' })], [null, null], tab)
     await view.unmount()
   }
   await showsHint('inbox')
-  await showsHint('runs')
   await showsHint('work')
-  const maintenance = await open('maintenance')
-  assert.notEqual(maintenance.find({ type: 'Button', text: /skill doctor/ }), null)
-  await maintenance.unmount()
 })
 
 void test('a finished task opens its pull request, or its issue without one', async () => {
-  const host = mockHost({ requests: { 'cedarloom.snapshot': state('ok'), 'cedarloom.refresh': state('ok'), 'cedarloom.work': fixtureWork(NOW) }, storage: { tab: 'work' } })
+  const host = mockHost({ requests: { 'cedarloom.snapshot': state(), 'cedarloom.refresh': state(), 'cedarloom.work': fixtureWork(NOW) }, storage: { tab: 'work' } })
   const view = await mount(panel, { host })
   await view.press({ type: 'ListItem', label: 'example-org/lantern issue #40, pull request #43' })
   await view.press({ type: 'ListItem', label: 'example-org/compass issue #2' })
