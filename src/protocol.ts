@@ -69,7 +69,6 @@ export type Snapshot = {
   todoPartial: boolean
   /** Active jobs from `cedarloom overview --json --since 1m`, or why reading them failed. */
   jobs: WorkJob[] | WorkFailure
-  watcherRunning: boolean
 }
 
 /** The Work tab's data. `unreached`: queued issues (`owner/repo#n`) the watcher's last poll did not reach.
@@ -82,6 +81,10 @@ export type Work = {
   starts: WorkStart[]
   unreached: string[]
   finished: WorkTask[] | WorkFailure
+}
+
+export function emptySnapshot(): Snapshot {
+  return { status: 'not-loaded', refreshedAt: null, todo: [], todoPartial: false, jobs: [] }
 }
 
 /** The Inbox items in a snapshot and whether a failed or warned read may have left items out. */

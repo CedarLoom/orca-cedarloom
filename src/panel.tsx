@@ -19,10 +19,10 @@ import {
 } from 'orca'
 import { errorCode } from './host-errors'
 import { InboxTab } from './inbox-tab'
-import { inboxOf, type Snapshot } from './protocol'
+import { emptySnapshot, inboxOf, type Snapshot } from './protocol'
 import { isWorkLoading, loadWork, WorkTab } from './work-tab'
 
-const snapshot = atom<Snapshot>({ status: 'not-loaded', refreshedAt: null, todo: [], todoPartial: false, jobs: [], watcherRunning: false })
+const snapshot = atom<Snapshot>(emptySnapshot())
 const refreshing = atom(false)
 /** The code of the last failed request, if the worker could not answer at all. */
 const requestError = atom<string | null>(null)

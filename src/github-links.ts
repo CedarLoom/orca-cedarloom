@@ -22,8 +22,8 @@ export async function openOnGitHub(repo: string, kind: 'issues' | 'pull', number
   await shell.openExternal(`https://github.com/${repo}/${kind}/${number}`)
 }
 
-/** Opens `owner/repo#n` on GitHub; any other string opens nothing. */
-export function openRepoRef(key: string, kind: 'issues' | 'pull' = 'issues'): Promise<void> | undefined {
+/** Opens `owner/repo#n` as a GitHub issue; any other string opens nothing. */
+export function openRepoRef(key: string): Promise<void> | undefined {
   const ref = parseRepoRef(key)
-  return ref === null ? undefined : openOnGitHub(ref.repo, kind, ref.number)
+  return ref === null ? undefined : openOnGitHub(ref.repo, 'issues', ref.number)
 }

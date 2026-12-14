@@ -47,8 +47,7 @@ export function fixtureSnapshot(now: number): Snapshot {
         status: 'needs-you',
         started: now - 10 * 60 * 1000
       }
-    ],
-    watcherRunning: true
+    ]
   }
 }
 
@@ -58,8 +57,7 @@ export function emptyOkSnapshot(now: number): Snapshot {
     refreshedAt: now - 60 * 1000,
     todo: [],
     todoPartial: false,
-    jobs: [],
-    watcherRunning: true
+    jobs: []
   }
 }
 
@@ -69,8 +67,7 @@ export function missingSnapshot(): Snapshot {
     refreshedAt: null,
     todo: { command: 'todo', code: 'cedarloom-missing', exitStatus: null },
     todoPartial: false,
-    jobs: { command: 'overview', code: 'cedarloom-missing', exitStatus: null },
-    watcherRunning: false
+    jobs: { command: 'overview', code: 'cedarloom-missing', exitStatus: null }
   }
 }
 

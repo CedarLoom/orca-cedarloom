@@ -82,7 +82,6 @@ void test('each refresh runs todo and overview and counts todo steps plus needs-
   assert.equal(snapshot.status, 'ok')
   assert.equal(snapshot.refreshedAt, NOW)
   assert.equal(snapshot.todoPartial, false)
-  assert.equal(snapshot.watcherRunning, true)
   assert.deepEqual(snapshot.todo, [
     { kind: 'plugin-update', target: '', reason: 'cedarloom 0.37.0 is installed, 0.38.0 is released', command: ['cedarloom', 'update'] },
     { kind: 'merge', target: 'example-org/harbor#7', reason: 'green and clean, merge is off', command: ['gh', 'pr', 'merge', '7', '-R', 'example-org/harbor', '--squash'] },

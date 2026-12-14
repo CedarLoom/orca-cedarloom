@@ -2,7 +2,7 @@
 // finished tasks, from `cedarloom overview --json --since 1m`, `cedarloom queue --json` and
 // `cedarloom tasks --json --since 30d`. Read when the tab opens and on Refresh.
 import { atom, Badge, Callout, Heading, List, ListItem, plugin, read, RelativeTime, Row, set, Stack, Text, type OrcaNode } from 'orca'
-import { openOnGitHub, openRepoRef } from './github-links'
+import { isRepoName, openOnGitHub, openRepoRef } from './github-links'
 import { errorCode } from './host-errors'
 import type { Work, WorkFailure, WorkHold, WorkJob, WorkStart, WorkTask } from './protocol'
 
@@ -37,12 +37,13 @@ export function CedarloomFailure(props: { failure: WorkFailure }) {
   return <Callout tone="danger" title={`cedarloom ${command} failed`}>{`Error code: ${code}. Exit status: ${exitStatus ?? 'none'}.`}</Callout>
 }
 
-function JobItem(props: { job: WorkJob }) {
+export function JobItem(props: { job: WorkJob }) {
   const { job } = props
   const items = job.numbers.map((n) => `#${n}`).join(', ')
   const refText = items === '' ? job.repo : `${job.repo} ${items}`
   const firstNumber = job.numbers[0]
-  const linkProps = firstNumber === undefined ? {} : { onPress: () => openOnGitHub(job.repo, 'issues', firstNumber) }
+  const canOpen = firstNumber !== undefined && isRepoName(job.repo)
+  const linkProps = canOpen ? { icon: 'open-external' as const, onPress: () => openOnGitHub(job.repo, 'issues', firstNumber) } : {}
   return (
     <ListItem title={job.titles.filter((t) => t !== '').join('; ') || refText} description={`${job.kind}, ${refText}`} {...linkProps}>
       <Row gap="xs" wrap>

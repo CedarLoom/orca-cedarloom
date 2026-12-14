@@ -56,6 +56,13 @@ void test('empty inbox shows EmptyState and keeps only the Inbox and Work tabs',
   await view.unmount()
 })
 
+void test('a partial empty inbox warns without showing the all-clear EmptyState', async () => {
+  const view = await mountWith(state({ todo: [], todoPartial: true, jobs: [] }))
+  assert.deepEqual(view.findAll({ type: 'Callout' }).map((c) => c.props['tone']), ['warning'])
+  assert.equal(view.find({ type: 'EmptyState' }), null)
+  await view.unmount()
+})
+
 void test('a legacy stored tab falls back to the Inbox tab', async () => {
   const view = await mountWith(fixtureSnapshot(NOW), 'runs')
   assert.equal(view.valueOf({ type: 'Tabs' }), 'inbox')

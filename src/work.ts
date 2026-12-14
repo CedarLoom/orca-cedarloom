@@ -135,10 +135,6 @@ function readTasks(result: CommandResult): WorkTask[] | WorkFailure {
   return tasks ?? { command: 'tasks', code: result.failure ?? 'bad_output', exitStatus: result.exitStatus }
 }
 
-export function emptySnapshot(status: Snapshot['status'] = 'not-loaded', refreshedAt: number | null = null): Snapshot {
-  return { status, refreshedAt, todo: [], todoPartial: false, jobs: [], watcherRunning: false }
-}
-
 export async function readSnapshot(run: CedarloomRunner, now: () => number, signal: AbortSignal): Promise<Snapshot> {
   const [todoRes, overviewRes] = await Promise.all([run(TODO_ARGS, signal), run(OVERVIEW_ARGS, signal)])
   const { todo, partial } = readTodo(todoRes)
@@ -146,7 +142,7 @@ export async function readSnapshot(run: CedarloomRunner, now: () => number, sign
   const jobs: WorkJob[] | WorkFailure =
     overview === null ? { command: 'overview', code: overviewRes.failure ?? 'bad_output', exitStatus: overviewRes.exitStatus } : overview.jobs
   const status: Snapshot['status'] = !Array.isArray(todo) && !Array.isArray(jobs) ? 'cedarloom-failed' : 'ok'
-  return { status, refreshedAt: now(), todo, todoPartial: partial, jobs, watcherRunning: overview?.watcherRunning ?? false }
+  return { status, refreshedAt: now(), todo, todoPartial: partial, jobs }
 }
 
 export async function readWork(run: CedarloomRunner, signal: AbortSignal): Promise<Work> {

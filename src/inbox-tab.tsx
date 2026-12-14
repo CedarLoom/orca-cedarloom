@@ -1,9 +1,9 @@
 // The Inbox tab: open owner steps from `cedarloom todo --json` and active jobs with status
 // `needs-you` from `cedarloom overview --json --since 1m`. Untrusted text goes into text props only.
-import { Badge, Callout, EmptyState, List, ListItem, RelativeTime, Row, Stack, Text } from 'orca'
-import { isRepoName, openOnGitHub, parseRepoRef } from './github-links'
-import { inboxOf, type Snapshot, type TodoStep, type WorkFailure, type WorkJob } from './protocol'
-import { CedarloomFailure } from './work-tab'
+import { Badge, Callout, EmptyState, List, ListItem, Row, Stack, Text } from 'orca'
+import { openOnGitHub, parseRepoRef } from './github-links'
+import { inboxOf, type Snapshot, type TodoStep, type WorkFailure } from './protocol'
+import { CedarloomFailure, JobItem } from './work-tab'
 
 function TodoFailure(props: { failure: WorkFailure }) {
   if (props.failure.code === 'too_old') {
@@ -32,24 +32,6 @@ function InboxNotices(props: { state: Snapshot }) {
   )
 }
 
-function NeedsYouItem(props: { job: WorkJob }) {
-  const { job } = props
-  const items = job.numbers.map((n) => `#${n}`).join(', ')
-  const refText = items === '' ? job.repo : `${job.repo} ${items}`
-  const firstNumber = job.numbers[0]
-  const canOpen = firstNumber !== undefined && isRepoName(job.repo)
-  const linkProps = canOpen ? { icon: 'open-external' as const, onPress: () => openOnGitHub(job.repo, 'issues', firstNumber) } : {}
-  return (
-    <ListItem title={job.titles.filter((t) => t !== '').join('; ') || refText} description={`${job.kind}, ${refText}`} {...linkProps}>
-      <Row gap="xs" wrap>
-        <Badge tone="warning">needs-you</Badge>
-        {job.sessionProvider === '' ? null : <Badge tone="neutral">{job.sessionProvider}</Badge>}
-        {job.started === null ? null : <Text muted size="xs">Started <RelativeTime at={job.started} /></Text>}
-      </Row>
-    </ListItem>
-  )
-}
-
 function TodoItem(props: { step: TodoStep }) {
   const { step } = props
   const ref = parseRepoRef(step.target)
@@ -69,13 +51,11 @@ function TodoItem(props: { step: TodoStep }) {
 
 export function InboxTab(props: { state: Snapshot }) {
   const { state } = props
-  const { steps, needsYou, count } = inboxOf(state)
-  const hasNotices = !Array.isArray(state.todo) || !Array.isArray(state.jobs) || state.todoPartial
-  const allLoaded = state.status === 'ok' && Array.isArray(state.todo) && Array.isArray(state.jobs)
+  const { steps, needsYou, count, partial } = inboxOf(state)
   return (
     <Stack gap="md">
-      {hasNotices ? <InboxNotices state={state} /> : null}
-      {count === 0 && allLoaded ? (
+      {partial ? <InboxNotices state={state} /> : null}
+      {count === 0 && !partial && state.status === 'ok' ? (
         <EmptyState
           icon="check"
           title="Nothing needs your attention"
@@ -84,7 +64,7 @@ export function InboxTab(props: { state: Snapshot }) {
       ) : null}
       {count > 0 ? (
         <List label="Inbox">
-          {needsYou.map((job) => <NeedsYouItem job={job} />)}
+          {needsYou.map((job) => <JobItem job={job} />)}
           {steps.map((step) => <TodoItem step={step} />)}
         </List>
       ) : null}

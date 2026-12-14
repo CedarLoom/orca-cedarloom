@@ -4,8 +4,8 @@
 // reads when a panel asks for them.
 import type { OrcaWorkerApi } from 'orca/worker'
 import { runCedarloom, type CedarloomRunner } from './cedarloom-runner'
-import { inboxOf, type Snapshot } from './protocol'
-import { emptySnapshot, readSnapshot, readWork } from './work'
+import { emptySnapshot, inboxOf, type Snapshot } from './protocol'
+import { readSnapshot, readWork } from './work'
 
 export const REFRESH_EVERY_MS = 5 * 60 * 1000
 /** The storage key the panel's tab atom lives under (persist: 'storage'). */
