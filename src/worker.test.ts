@@ -276,10 +276,10 @@ void test('a second doctor request during a run is refused', async () => {
 // numbers, titles and ids replaced with invented ones.
 const OVERVIEW = `{
   "since": "2026-06-01T11:59:00Z",
-  "health": { "running": true, "pid": 4120, "polled": "2026-06-01T11:58:10.000Z", "ended": null, "runtime": "plain", "maxWorkers": "auto", "log": "watcher.log" },
+  "health": { "running": true, "pid": 4120, "polled": "2026-06-01T11:58:10.000Z", "ended": null, "sessionProvider": "plain", "maxWorkers": "auto", "log": "watcher.log" },
   "inProgress": [
-    { "kind": "coordinator", "repo": "example-org/lantern", "numbers": [12, 15], "titles": ["Cache parsed manifests", "Add a dark theme"], "runtime": "plain", "started": "2026-06-01T11:00:00.000Z", "status": "running", "job": "0b7c2f6e-1111-4c4c-9a9a-000000000001" },
-    { "kind": "follow-up", "repo": "example-org/harbor", "numbers": [40], "titles": [""], "runtime": "container", "started": "2026-06-01T11:30:00.000Z", "status": "running", "job": "0b7c2f6e-1111-4c4c-9a9a-000000000002" }
+    { "kind": "coordinator", "repo": "example-org/lantern", "numbers": [12, 15], "titles": ["Cache parsed manifests", "Add a dark theme"], "sessionProvider": "plain", "started": "2026-06-01T11:00:00.000Z", "status": "running", "job": "0b7c2f6e-1111-4c4c-9a9a-000000000001" },
+    { "kind": "follow-up", "repo": "example-org/harbor", "numbers": [40], "titles": [""], "sessionProvider": "terminal", "started": "2026-06-01T11:30:00.000Z", "status": "running", "job": "0b7c2f6e-1111-4c4c-9a9a-000000000002" }
   ],
   "pullRequests": [
     { "repo": "example-org/harbor", "number": 40, "title": "Fix the flaky upload test", "url": "https://github.com/example-org/harbor/pull/40", "checks": "pending", "mergeState": "unstable", "watcher": "skip: its follow-up worker runs", "followUps": 1, "needsOwner": null }
@@ -307,17 +307,17 @@ const TASKS = `[
   { "repo": "example-org/lantern", "issue": 12, "pr": 44, "outcome": "merged", "start": "2026-05-30T10:00:00.000Z", "end": "2026-05-30T11:30:00.000Z",
     "phases": { "queued": null, "claimed": null, "build": { "start": "2026-05-30T10:00:00.000Z", "end": "2026-05-30T10:40:00.000Z" }, "push": { "start": "2026-05-30T10:40:00.000Z", "end": "2026-05-30T10:40:00.000Z" }, "ci": [{ "start": "2026-05-30T10:40:10.000Z", "end": "2026-05-30T11:29:50.000Z", "result": "green" }], "review": [], "fix": [], "owner": [], "merge": { "start": "2026-05-30T11:29:50.000Z", "end": "2026-05-30T11:30:00.000Z" } },
     "counts": { "ciRed": 0, "ciGreen": 1, "findings": { "blocking": 0, "important": 0, "minor": 0 }, "followUps": 0, "conflicts": 0, "questions": 0 },
-    "jobs": [{ "kind": "build", "start": "2026-05-30T10:00:00.000Z", "end": "2026-05-30T10:40:00.000Z", "outcome": null, "runtime": "plain", "host": null, "tokens": null }],
+    "jobs": [{ "kind": "build", "start": "2026-05-30T10:00:00.000Z", "end": "2026-05-30T10:40:00.000Z", "outcome": null, "sessionProvider": "plain", "host": null, "tokens": null }],
     "score": 100, "shares": { "time": { "build": 0.444, "ci": 0.556 }, "tokens": null } },
   { "repo": "example-org/compass", "issue": 3, "pr": null, "outcome": "failed", "start": "2026-05-31T08:00:00.000Z", "end": "2026-05-31T09:00:00.000Z",
     "phases": { "queued": { "start": "2026-05-31T08:00:00.000Z", "end": "2026-05-31T08:50:00.000Z" }, "claimed": { "start": "2026-05-31T08:50:00.000Z", "end": "2026-05-31T09:00:00.000Z" }, "build": { "start": "2026-05-31T08:50:00.000Z", "end": "2026-05-31T09:00:00.000Z" }, "push": null, "ci": [], "review": [], "fix": [], "owner": [], "merge": null },
     "counts": { "ciRed": 0, "ciGreen": 0, "findings": { "blocking": 0, "important": 0, "minor": 0 }, "followUps": 0, "conflicts": 0, "questions": 0 },
-    "jobs": [{ "kind": "build", "start": "2026-05-31T08:50:00.000Z", "end": "2026-05-31T09:00:00.000Z", "outcome": "failed", "runtime": "plain", "host": null, "tokens": [{ "host": "claude", "model": "claude-opus-5-5", "account": "0a1b2c3d4e5f", "input_tokens": 40, "output_tokens": 8000, "cache_creation_input_tokens": 70000, "cache_read_input_tokens": 1000000 }] }],
+    "jobs": [{ "kind": "build", "start": "2026-05-31T08:50:00.000Z", "end": "2026-05-31T09:00:00.000Z", "outcome": "failed", "sessionProvider": "plain", "host": null, "tokens": [{ "host": "claude", "model": "claude-opus-5-5", "account": "0a1b2c3d4e5f", "input_tokens": 40, "output_tokens": 8000, "cache_creation_input_tokens": 70000, "cache_read_input_tokens": 1000000 }] }],
     "score": 41, "shares": { "time": { "queued": 0.833, "build": 0.167 }, "tokens": { "build": 1 } } },
   { "repo": "example-org/harbor", "issue": null, "pr": 40, "outcome": "merged", "start": "2026-05-31T10:00:00.000Z", "end": "2026-06-01T12:00:00.000Z",
     "phases": { "queued": null, "claimed": null, "build": null, "push": null, "ci": [{ "start": "2026-05-31T10:00:00.000Z", "end": "2026-05-31T10:20:00.000Z", "result": "red" }], "review": [], "fix": [{ "start": "2026-05-31T10:20:00.000Z", "end": "2026-05-31T11:00:00.000Z", "kind": "follow-up" }], "owner": [], "merge": { "start": "2026-06-01T11:59:00.000Z", "end": "2026-06-01T12:00:00.000Z" } },
     "counts": { "ciRed": 1, "ciGreen": 1, "findings": { "blocking": 0, "important": 1, "minor": 2 }, "followUps": 1, "conflicts": 0, "questions": 0 },
-    "jobs": [{ "kind": "follow-up", "start": "2026-05-31T10:20:00.000Z", "end": "2026-05-31T11:00:00.000Z", "outcome": null, "runtime": "container", "host": null, "tokens": null }],
+    "jobs": [{ "kind": "follow-up", "start": "2026-05-31T10:20:00.000Z", "end": "2026-05-31T11:00:00.000Z", "outcome": null, "sessionProvider": "terminal", "host": null, "tokens": null }],
     "score": 67, "shares": { "time": { "ci": 0.5, "fix": 0.5 }, "tokens": null } },
   { "repo": "example-org/lantern", "issue": 21, "pr": null, "outcome": null, "start": "2026-06-01T09:00:00.000Z", "end": null,
     "phases": { "queued": { "start": "2026-06-01T09:00:00.000Z", "end": null }, "claimed": null, "build": null, "push": null, "ci": [], "review": [], "fix": [], "owner": [], "merge": null },
@@ -341,8 +341,8 @@ void test('the Work read runs the overview, the queue and the tasks and passes o
     failure: null,
     watcherRunning: true,
     jobs: [
-      { kind: 'coordinator', repo: 'example-org/lantern', numbers: [12, 15], titles: ['Cache parsed manifests', 'Add a dark theme'], runtime: 'plain', started: Date.parse('2026-06-01T11:00:00Z') },
-      { kind: 'follow-up', repo: 'example-org/harbor', numbers: [40], titles: [''], runtime: 'container', started: Date.parse('2026-06-01T11:30:00Z') }
+      { kind: 'coordinator', repo: 'example-org/lantern', numbers: [12, 15], titles: ['Cache parsed manifests', 'Add a dark theme'], sessionProvider: 'plain', started: Date.parse('2026-06-01T11:00:00Z') },
+      { kind: 'follow-up', repo: 'example-org/harbor', numbers: [40], titles: [''], sessionProvider: 'terminal', started: Date.parse('2026-06-01T11:30:00Z') }
     ],
     held: [
       { at: 'example-org/lantern#18', time: Date.parse('2026-06-01T10:00:00Z'), reason: 'not picked: it waits for the next batch (readyIssues.batch 2), behind example-org/lantern#15' },

@@ -36,7 +36,7 @@ The CedarLoom panel in Orca's right sidebar fills in, and a bell with a number a
 
   A repository whose default branch fails comes first.
 - **Work tab**, from the CedarLoom command line:
-  - **In progress**: the watcher's jobs, each with its repository, issues or pull requests, runtime and start time;
+  - **In progress**: the watcher's jobs, each with its repository, issues or pull requests, session provider and start time;
   - **Held**: what the watcher holds back, with its reason and since when;
   - **Start order**: what starts next, from every source (a label or your queue, for example), each with the reason it still waits;
   - **Queued, not reached by the last poll**: issues in your queue the watcher has not looked at yet;

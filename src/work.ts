@@ -42,8 +42,8 @@ function job(item: unknown): WorkJob | null {
   if (!isObject(item) || !isText(item['repo'])) return null
   const { numbers, titles } = item
   if (!Array.isArray(numbers) || !numbers.every(isNumber) || !Array.isArray(titles) || !titles.every(isText)) return null
-  const runtime = textOr(item['runtime'], '')
-  return { kind: textOr(item['kind'], 'job'), repo: item['repo'], numbers, titles, runtime, started: timeOf(item['started']) }
+  const sessionProvider = textOr(item['sessionProvider'], '')
+  return { kind: textOr(item['kind'], 'job'), repo: item['repo'], numbers, titles, sessionProvider, started: timeOf(item['started']) }
 }
 
 function hold(item: unknown): WorkHold | null {
