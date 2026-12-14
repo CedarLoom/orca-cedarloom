@@ -1,0 +1,60 @@
+// Runs read-only `cedarloom` commands with fixed argument arrays (spawn, never a shell), a
+// timeout, a stdout byte cap and the home folder.
+import { spawn } from 'node:child_process'
+import { homedir } from 'node:os'
+import { StringDecoder } from 'node:string_decoder'
+import type { CommandFailure } from './protocol'
+
+export const CEDARLOOM_TIMEOUT_MS = 55_000
+// shortcut: `cedarloom tasks` prints every unfinished task whatever --since, about 1 KiB each; lower the cap once it can leave them out.
+export const MAX_WORK_OUTPUT_BYTES = 16 * 1024 * 1024
+
+export type CommandResult = {
+  failure: CommandFailure | null
+  exitStatus: number | null
+  output: string
+}
+
+/** Runs `cedarloom` with one of the fixed arrays in src/work.ts; tests pass their own. */
+export type CedarloomRunner = (args: readonly string[], signal: AbortSignal) => Promise<CommandResult>
+
+const ENV = { ...process.env, NO_COLOR: '1' }
+
+export const runCedarloom: CedarloomRunner = (args, signal) =>
+  new Promise((resolve) => {
+    // shortcut: without a shell, Windows cannot start npm's `cedarloom.cmd` shim; resolve the shim's target if Windows needs it.
+    const child = spawn('cedarloom', [...args], { cwd: homedir(), env: ENV, windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'] })
+    const chunks: Buffer[] = []
+    let bytes = 0
+    let failure: CommandFailure | null = null
+    // SIGKILL cannot be ignored; closing the pipes lets `close` fire even while a grandchild holds them.
+    const stop = (reason: CommandFailure): void => {
+      failure ??= reason
+      child.kill('SIGKILL')
+      child.stdout.destroy()
+      child.stderr.destroy()
+    }
+    const collect = (chunk: Buffer): void => {
+      const room = MAX_WORK_OUTPUT_BYTES - bytes
+      chunks.push(chunk.subarray(0, Math.max(room, 0)))
+      bytes += chunk.length
+      if (chunk.length > room) stop('too_large')
+    }
+    const timer = setTimeout(() => stop('timeout'), CEDARLOOM_TIMEOUT_MS)
+    const onAbort = (): void => stop('failed')
+    signal.addEventListener('abort', onAbort, { once: true })
+    if (signal.aborted) onAbort()
+    child.stdout.on('data', collect)
+    // A dropped stderr is still read, so a full pipe cannot stall the command.
+    child.stderr.resume()
+    child.on('error', (error: NodeJS.ErrnoException) => {
+      failure ??= error.code === 'ENOENT' ? 'cedarloom-missing' : 'failed'
+    })
+    child.on('close', (code) => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', onAbort)
+      // write() without end() drops a character the cap cut in half.
+      const output = new StringDecoder('utf8').write(Buffer.concat(chunks))
+      resolve({ failure: failure ?? (code === 0 ? null : 'failed'), exitStatus: failure === null ? code : null, output })
+    })
+  })

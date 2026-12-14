@@ -7,37 +7,71 @@ export function fixtureSnapshot(now: number): Snapshot {
   return {
     status: 'ok',
     refreshedAt: now - 2 * 60 * 1000,
-    watchFailure: null,
-    ignored: [],
-    inbox: [
-      { repo: 'example-org/lantern', number: 42, title: 'Which license should the sample data use?', createdAt: now - 3 * HOUR },
-      { repo: 'example-org/harbor', number: 7, title: 'Approve the new release schedule', createdAt: now - 26 * HOUR },
-      { repo: 'example-org/lantern', number: 31, title: 'Keep the old export format for one more release?', createdAt: now - 5 * 24 * HOUR }
-    ],
-    runs: [
+    todo: [
       {
+        kind: 'needs-owner',
+        target: 'example-org/lantern#42',
+        reason: 'labelled needs-owner: blocked: a required review missing',
+        command: null
+      },
+      {
+        kind: 'merge',
+        target: 'example-org/harbor#7',
+        reason: 'green and clean, merge is off',
+        command: ['gh', 'pr', 'merge', '7', '-R', 'example-org/harbor', '--squash']
+      },
+      {
+        kind: 'plugin-update',
+        target: '',
+        reason: 'cedarloom 0.37.0 is installed, 0.38.0 is released',
+        command: ['cedarloom', 'update']
+      }
+    ],
+    todoPartial: false,
+    jobs: [
+      {
+        kind: 'coordinator',
         repo: 'example-org/lantern',
-        branch: { name: 'main', result: 'passing', running: true },
-        pulls: [
-          { number: 45, title: 'Add a dark theme to the settings page', draft: false, checks: 'passing', review: 'approved' },
-          { number: 44, title: 'Cache parsed manifests', draft: true, checks: 'pending', review: 'none' }
-        ],
-        ready: 3
+        numbers: [44, 46],
+        titles: ['Cache parsed manifests', 'Split the settings page'],
+        sessionProvider: 'plain',
+        status: 'running',
+        started: now - HOUR
       },
       {
+        kind: 'follow-up',
         repo: 'example-org/harbor',
-        branch: { name: 'main', result: 'failing', running: false },
-        pulls: [{ number: 12, title: 'Fix the flaky upload test', draft: false, checks: 'failing', review: 'changes-requested' }],
-        ready: 1
-      },
-      { repo: 'example-org/compass', branch: { name: 'trunk', result: 'none', running: false }, pulls: [], ready: 0 }
+        numbers: [12],
+        titles: ['Fix the flaky upload test'],
+        sessionProvider: 'orca',
+        status: 'needs-you',
+        started: now - 10 * 60 * 1000
+      }
     ],
-    failures: []
+    watcherRunning: true
   }
 }
 
-export function stateSnapshot(status: Snapshot['status']): Snapshot {
-  return { status, refreshedAt: null, watchFailure: null, ignored: [], inbox: [], runs: [], failures: [] }
+export function emptyOkSnapshot(now: number): Snapshot {
+  return {
+    status: 'ok',
+    refreshedAt: now - 60 * 1000,
+    todo: [],
+    todoPartial: false,
+    jobs: [],
+    watcherRunning: true
+  }
+}
+
+export function missingSnapshot(): Snapshot {
+  return {
+    status: 'cedarloom-failed',
+    refreshedAt: null,
+    todo: { command: 'todo', code: 'cedarloom-missing', exitStatus: null },
+    todoPartial: false,
+    jobs: { command: 'overview', code: 'cedarloom-missing', exitStatus: null },
+    watcherRunning: false
+  }
 }
 
 export function fixtureWork(now: number): Work {
@@ -45,8 +79,8 @@ export function fixtureWork(now: number): Work {
     failure: null,
     watcherRunning: true,
     jobs: [
-      { kind: 'coordinator', repo: 'example-org/lantern', numbers: [44, 46], titles: ['Cache parsed manifests', 'Split the settings page'], sessionProvider: 'plain', started: now - HOUR },
-      { kind: 'follow-up', repo: 'example-org/harbor', numbers: [12], titles: ['Fix the flaky upload test'], sessionProvider: 'terminal', started: now - 10 * 60 * 1000 }
+      { kind: 'coordinator', repo: 'example-org/lantern', numbers: [44, 46], titles: ['Cache parsed manifests', 'Split the settings page'], sessionProvider: 'plain', status: 'running', started: now - HOUR },
+      { kind: 'follow-up', repo: 'example-org/harbor', numbers: [12], titles: ['Fix the flaky upload test'], sessionProvider: 'orca', status: 'needs-you', started: now - 10 * 60 * 1000 }
     ],
     held: [{ at: 'example-org/lantern#48', time: now - 2 * HOUR, reason: 'not picked: it waits for the next batch, behind example-org/lantern#46' }],
     starts: [
@@ -65,11 +99,6 @@ export function fixtureWork(now: number): Work {
 /** The watcher's work as a CLI without the `tasks` command gives it. */
 export function withoutTasks(now: number): Work {
   return { ...fixtureWork(now), finished: { command: 'tasks', code: 'too_old', exitStatus: 2 } }
-}
-
-/** The refresh without the `cedarloom` command. */
-export function missingWatchList(): Snapshot {
-  return { ...stateSnapshot('cedarloom-failed'), watchFailure: { command: 'watch list', code: 'cedarloom-missing', exitStatus: null } }
 }
 
 export function missingCedarloom(): Work {
