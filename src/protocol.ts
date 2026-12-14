@@ -66,7 +66,7 @@ export type DoctorResult = { failure: DoctorFailure | null; exitStatus: number |
 
 /** A job the local watcher runs (`cedarloom overview --json`, `inProgress`): its issues or pull
  *  requests and their titles, untrusted text from GitHub. `started` is null when unreadable. */
-export type WorkJob = { kind: string; repo: string; numbers: number[]; titles: string[]; runtime: string; started: number | null }
+export type WorkJob = { kind: string; repo: string; numbers: number[]; titles: string[]; sessionProvider: string; started: number | null }
 
 /** A hold the watcher logged (`held`): `at` is `owner/repo#n` or another log key, `reason` its text. */
 export type WorkHold = { at: string; time: number | null; reason: string }

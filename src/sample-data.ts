@@ -45,8 +45,8 @@ export function fixtureWork(now: number): Work {
     failure: null,
     watcherRunning: true,
     jobs: [
-      { kind: 'coordinator', repo: 'example-org/lantern', numbers: [44, 46], titles: ['Cache parsed manifests', 'Split the settings page'], runtime: 'plain', started: now - HOUR },
-      { kind: 'follow-up', repo: 'example-org/harbor', numbers: [12], titles: ['Fix the flaky upload test'], runtime: 'container', started: now - 10 * 60 * 1000 }
+      { kind: 'coordinator', repo: 'example-org/lantern', numbers: [44, 46], titles: ['Cache parsed manifests', 'Split the settings page'], sessionProvider: 'plain', started: now - HOUR },
+      { kind: 'follow-up', repo: 'example-org/harbor', numbers: [12], titles: ['Fix the flaky upload test'], sessionProvider: 'terminal', started: now - 10 * 60 * 1000 }
     ],
     held: [{ at: 'example-org/lantern#48', time: now - 2 * HOUR, reason: 'not picked: it waits for the next batch, behind example-org/lantern#46' }],
     starts: [

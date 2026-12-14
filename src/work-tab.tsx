@@ -45,7 +45,7 @@ function JobItem(props: { job: WorkJob }) {
   return (
     <ListItem title={job.titles.filter((t) => t !== '').join('; ') || `${job.repo} ${items}`} description={`${job.kind}, ${job.repo} ${items}`} onPress={() => openOnGitHub(job.repo, 'issues', job.numbers[0] ?? 0)}>
       <Row gap="xs" wrap>
-        {job.runtime === '' ? null : <Badge tone="neutral">{job.runtime}</Badge>}
+        {job.sessionProvider === '' ? null : <Badge tone="neutral">{job.sessionProvider}</Badge>}
         {job.started === null ? null : <Text muted size="xs">Started <RelativeTime at={job.started} /></Text>}
       </Row>
     </ListItem>
