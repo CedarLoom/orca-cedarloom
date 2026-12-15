@@ -294,6 +294,42 @@ void test('cedarloom.focusTerminal returns focused: false when a workspace has n
   await worker.deactivate()
 })
 
+void test('cedarloom.focusTerminal skips terminal.focus when a newer focus request supersedes it', async () => {
+  let resolveFirst!: (value: { terminals: { id: string }[]; truncated: boolean }) => void
+  let markFirstStarted!: () => void
+  let markSecondFocused!: () => void
+  const firstStarted = new Promise<void>((r) => {
+    markFirstStarted = r
+  })
+  const secondFocused = new Promise<void>((r) => {
+    markSecondFocused = r
+  })
+  const firstTerminals = new Promise<{ terminals: { id: string }[]; truncated: boolean }>((r) => {
+    resolveFirst = r
+  })
+  const { worker } = await mountWith({ todo: ok(TODO), overview: ok(OVERVIEW) }, 'inbox', {
+    'terminal.list': (params: { workspaceId: string }) => {
+      if (params.workspaceId === 'ws-old') {
+        markFirstStarted()
+        return firstTerminals
+      }
+      return { terminals: [{ id: 'term-new' }], truncated: false }
+    },
+    'terminal.focus': () => {
+      markSecondFocused()
+      return { focused: true }
+    }
+  })
+  const first = worker.request('cedarloom.focusTerminal', { workspaceId: 'ws-old' })
+  await firstStarted
+  const second = worker.request('cedarloom.focusTerminal', { workspaceId: 'ws-new' })
+  await secondFocused
+  resolveFirst({ terminals: [{ id: 'term-old' }], truncated: false })
+  assert.deepEqual(await Promise.all([first, second]), [{ focused: false }, { focused: true }])
+  assert.deepEqual(worker.host.callsOf('terminal.focus'), [{ terminalId: 'term-new' }])
+  await worker.deactivate()
+})
+
 void test('malformed overview worktree is rejected as bad_output', async () => {
   const badOverview = JSON.stringify({
     health: { running: true },

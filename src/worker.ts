@@ -60,16 +60,20 @@ async function listWorkspaces(orca: OrcaWorkerApi, signal: AbortSignal): Promise
   }
 }
 
-async function focusFirstTerminal(orca: OrcaWorkerApi, workspaceId: string, signal: AbortSignal): Promise<{ focused: boolean }> {
-  if (!orca.host.has('terminal.list') || !orca.host.has('terminal.focus')) return { focused: false }
-  try {
-    const { terminals } = await orca.host.call('terminal.list', { workspaceId }, { signal })
-    const first = terminals[0]
-    if (first === undefined) return { focused: false }
-    return await orca.host.call('terminal.focus', { terminalId: first.id }, { signal })
-  } catch (error: unknown) {
-    orca.log(`terminal.focus failed: ${String(error)}`)
-    return { focused: false }
+function createTerminalFocuser(orca: OrcaWorkerApi): (workspaceId: string, signal: AbortSignal) => Promise<{ focused: boolean }> {
+  let latest = 0
+  return async (workspaceId, signal) => {
+    const seq = ++latest
+    if (!orca.host.has('terminal.list') || !orca.host.has('terminal.focus')) return { focused: false }
+    try {
+      const { terminals } = await orca.host.call('terminal.list', { workspaceId }, { signal })
+      const first = terminals[0]
+      if (first === undefined || seq !== latest) return { focused: false }
+      return await orca.host.call('terminal.focus', { terminalId: first.id }, { signal })
+    } catch (error: unknown) {
+      orca.log(`terminal.focus failed: ${String(error)}`)
+      return { focused: false }
+    }
   }
 }
 
@@ -102,6 +106,7 @@ function createRefresher(orca: OrcaWorkerApi, deps: WorkerDeps, workspaces: Work
 export function start(orca: OrcaWorkerApi, deps: WorkerDeps): void {
   const onError = (error: unknown): void => orca.log(`refresh failed: ${String(error)}`)
   const workspaces: WorkspaceLister = (signal) => listWorkspaces(orca, signal)
+  const focusFirstTerminal = createTerminalFocuser(orca)
   const refresher = createRefresher(orca, deps, workspaces)
   const background = (): void => {
     refresher.refresh().catch(onError)
@@ -111,7 +116,7 @@ export function start(orca: OrcaWorkerApi, deps: WorkerDeps): void {
   orca.panels.handle('cedarloom.work', (_input, { signal }) => readWork(deps.cedarloom, signal, workspaces))
   orca.panels.handle('cedarloom.focusTerminal', (input, { signal }) => {
     const workspaceId = validWorkspaceId(input)
-    return workspaceId === null ? { focused: false } : focusFirstTerminal(orca, workspaceId, signal)
+    return workspaceId === null ? { focused: false } : focusFirstTerminal(workspaceId, signal)
   })
   orca.commands.register('cedarloom.showInbox', async () => {
     await orca.storage.set(TAB_KEY, 'inbox')
