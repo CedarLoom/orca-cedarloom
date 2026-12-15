@@ -1,11 +1,11 @@
 // The plugin's worker. With a status bar item, Orca keeps it running while the plugin is enabled:
-// it refreshes on start, every 5 minutes and when a panel asks. It only reads: `cedarloom todo`
-// and `cedarloom overview` on each refresh, the plugin's own storage, and the Work tab's cedarloom
-// reads when a panel asks for them.
+// it refreshes on start, every 5 minutes and when a panel asks. `cedarloom` runs read-only
+// (`todo`, `overview`, `queue`, `tasks`); Orca's `workspace.list`, `terminal.list` and
+// `terminal.focus` match a job's worktree to its Orca workspace and focus its first terminal.
 import type { OrcaWorkerApi } from 'orca/worker'
 import { runCedarloom, type CedarloomRunner } from './cedarloom-runner'
 import { emptySnapshot, inboxOf, type Snapshot } from './protocol'
-import { readSnapshot, readWork } from './work'
+import { readSnapshot, readWork, type WorkspaceEntry, type WorkspaceLister } from './work'
 
 export const REFRESH_EVERY_MS = 5 * 60 * 1000
 /** The storage key the panel's tab atom lives under (persist: 'storage'). */
@@ -47,16 +47,52 @@ async function showCount(orca: OrcaWorkerApi, snapshot: Snapshot): Promise<void>
   })
 }
 
+async function listWorkspaces(orca: OrcaWorkerApi, signal: AbortSignal): Promise<readonly WorkspaceEntry[]> {
+  if (!orca.host.has('workspace.list') || !orca.host.has('terminal.list') || !orca.host.has('terminal.focus')) {
+    return []
+  }
+  try {
+    const { workspaces } = await orca.host.call('workspace.list', undefined, { signal })
+    return workspaces
+  } catch (error: unknown) {
+    orca.log(`workspace.list failed: ${String(error)}`)
+    return []
+  }
+}
+
+function createTerminalFocuser(orca: OrcaWorkerApi): (workspaceId: string, signal: AbortSignal) => Promise<{ focused: boolean }> {
+  let latest = 0
+  return async (workspaceId, signal) => {
+    const seq = ++latest
+    if (!orca.host.has('terminal.list') || !orca.host.has('terminal.focus')) return { focused: false }
+    try {
+      const { terminals } = await orca.host.call('terminal.list', { workspaceId }, { signal })
+      const first = terminals[0]
+      if (first === undefined || seq !== latest) return { focused: false }
+      return await orca.host.call('terminal.focus', { terminalId: first.id }, { signal })
+    } catch (error: unknown) {
+      orca.log(`terminal.focus failed: ${String(error)}`)
+      return { focused: false }
+    }
+  }
+}
+
+function validWorkspaceId(input: unknown): string | null {
+  if (typeof input !== 'object' || input === null || !('workspaceId' in input)) return null
+  const { workspaceId } = input as { workspaceId?: unknown }
+  return typeof workspaceId === 'string' && workspaceId !== '' ? workspaceId : null
+}
+
 type Refresher = { latest: () => Snapshot; refresh: () => Promise<Snapshot> }
 
 /** At most one refresh runs: a caller during one gets that one's result. */
-function createRefresher(orca: OrcaWorkerApi, deps: WorkerDeps): Refresher {
+function createRefresher(orca: OrcaWorkerApi, deps: WorkerDeps, workspaces: WorkspaceLister): Refresher {
   let latest = emptySnapshot()
   let running: Promise<Snapshot> | null = null
   const once = async (): Promise<Snapshot> => {
     try {
       // Nothing cancels a refresh; runCedarloom still stops `cedarloom` after its timeout.
-      latest = await readSnapshot(deps.cedarloom, deps.now, new AbortController().signal)
+      latest = await readSnapshot(deps.cedarloom, deps.now, new AbortController().signal, workspaces)
     } finally {
       running = null
     }
@@ -69,13 +105,19 @@ function createRefresher(orca: OrcaWorkerApi, deps: WorkerDeps): Refresher {
 
 export function start(orca: OrcaWorkerApi, deps: WorkerDeps): void {
   const onError = (error: unknown): void => orca.log(`refresh failed: ${String(error)}`)
-  const refresher = createRefresher(orca, deps)
+  const workspaces: WorkspaceLister = (signal) => listWorkspaces(orca, signal)
+  const focusFirstTerminal = createTerminalFocuser(orca)
+  const refresher = createRefresher(orca, deps, workspaces)
   const background = (): void => {
     refresher.refresh().catch(onError)
   }
   orca.panels.handle('cedarloom.snapshot', () => refresher.latest())
   orca.panels.handle('cedarloom.refresh', () => refresher.refresh())
-  orca.panels.handle('cedarloom.work', (_input, { signal }) => readWork(deps.cedarloom, signal))
+  orca.panels.handle('cedarloom.work', (_input, { signal }) => readWork(deps.cedarloom, signal, workspaces))
+  orca.panels.handle('cedarloom.focusTerminal', (input, { signal }) => {
+    const workspaceId = validWorkspaceId(input)
+    return workspaceId === null ? { focused: false } : focusFirstTerminal(workspaceId, signal)
+  })
   orca.commands.register('cedarloom.showInbox', async () => {
     await orca.storage.set(TAB_KEY, 'inbox')
     const latest = refresher.latest()

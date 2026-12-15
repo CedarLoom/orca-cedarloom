@@ -2,8 +2,13 @@
 // on each refresh, and `cedarloom overview --json --since 1m`, `cedarloom queue --json` and
 // `cedarloom tasks --json --since 30d` for the Work tab. Fixed argument arrays run through
 // runCedarloom (src/cedarloom-runner.ts) on stdout alone. All only read; the JSON is checked field by field.
+import { isAbsolute, resolve } from 'node:path'
 import type { CedarloomRunner, CommandResult } from './cedarloom-runner'
 import type { Snapshot, TodoStep, Work, WorkFailure, WorkHold, WorkJob, WorkStart, WorkTask } from './protocol'
+
+/** A workspace row from Orca's `workspace.list`, narrowed to what path matching reads. */
+export type WorkspaceEntry = { id: string; path: string; hostId: string | null }
+export type WorkspaceLister = (signal: AbortSignal) => Promise<readonly WorkspaceEntry[]>
 
 export const TODO_ARGS = ['todo', '--json'] as const
 // The panel shows no merges, so the overview reads those of the last minute only.
@@ -41,13 +46,30 @@ function todoStep(item: unknown): TodoStep | null {
   return { kind: item['kind'], target: item['target'], reason: item['reason'], command: rawCommand ?? null }
 }
 
-function job(item: unknown): WorkJob | null {
+/** Optional string field: null when absent, null or empty; undefined when malformed. */
+function optionalText(value: unknown): string | null | undefined {
+  if (value === undefined || value === null || value === '') return null
+  return isText(value) ? value : undefined
+}
+
+type ParsedJob = Omit<WorkJob, 'workspaceId'> & { worktree: string | null }
+
+function job(item: unknown): ParsedJob | null {
   if (!isObject(item) || !isText(item['repo'])) return null
   const { numbers, titles } = item
   if (!Array.isArray(numbers) || !numbers.every(isNumber) || !Array.isArray(titles) || !titles.every(isText)) return null
-  const sessionProvider = textOr(item['sessionProvider'], '')
-  const status = textOr(item['status'], '')
-  return { kind: textOr(item['kind'], 'job'), repo: item['repo'], numbers, titles, sessionProvider, status, started: timeOf(item['started']) }
+  const worktree = optionalText(item['worktree'])
+  if (worktree === undefined) return null
+  return {
+    kind: textOr(item['kind'], 'job'),
+    repo: item['repo'],
+    numbers,
+    titles,
+    sessionProvider: textOr(item['sessionProvider'], ''),
+    status: textOr(item['status'], ''),
+    started: timeOf(item['started']),
+    worktree
+  }
 }
 
 function hold(item: unknown): WorkHold | null {
@@ -85,12 +107,34 @@ function parseTodo(output: string): TodoStep[] | null {
   return isObject(data) ? listOf(data['steps'], todoStep) : null
 }
 
-function parseOverview(output: string): Pick<Work, 'watcherRunning' | 'jobs' | 'held'> | null {
+type ParsedOverview = { watcherRunning: boolean; jobs: ParsedJob[]; held: WorkHold[] }
+
+function parseOverview(output: string): ParsedOverview | null {
   const data = json(output)
   if (!isObject(data) || !isObject(data['health'])) return null
   const jobs = listOf(data['inProgress'], job)
   const held = listOf(data['held'], hold)
   return jobs === null || held === null ? null : { watcherRunning: data['health']['running'] === true, jobs, held }
+}
+
+function localWorkspaceMap(workspaces: readonly WorkspaceEntry[]): Map<string, string> {
+  const byPath = new Map<string, string>()
+  for (const ws of workspaces) {
+    if ((ws.hostId !== 'local' && ws.hostId !== null) || !isAbsolute(ws.path)) continue
+    const key = resolve(ws.path)
+    if (!byPath.has(key)) byPath.set(key, ws.id)
+  }
+  return byPath
+}
+
+/** Matches each job's local worktree path against Orca's local workspaces without leaking paths. */
+async function attachWorkspaces(jobs: ParsedJob[], listWorkspaces: WorkspaceLister, signal: AbortSignal): Promise<WorkJob[]> {
+  const hasAbsolute = jobs.some((j) => j.worktree !== null && isAbsolute(j.worktree))
+  const byPath = hasAbsolute ? localWorkspaceMap(await listWorkspaces(signal)) : new Map<string, string>()
+  return jobs.map(({ worktree, ...rest }) => ({
+    ...rest,
+    workspaceId: worktree !== null && isAbsolute(worktree) ? (byPath.get(resolve(worktree)) ?? null) : null
+  }))
 }
 
 function parseQueue(output: string): Pick<Work, 'starts' | 'unreached'> | null {
@@ -135,21 +179,24 @@ function readTasks(result: CommandResult): WorkTask[] | WorkFailure {
   return tasks ?? { command: 'tasks', code: result.failure ?? 'bad_output', exitStatus: result.exitStatus }
 }
 
-export async function readSnapshot(run: CedarloomRunner, now: () => number, signal: AbortSignal): Promise<Snapshot> {
+export async function readSnapshot(run: CedarloomRunner, now: () => number, signal: AbortSignal, listWorkspaces: WorkspaceLister): Promise<Snapshot> {
   const [todoRes, overviewRes] = await Promise.all([run(TODO_ARGS, signal), run(OVERVIEW_ARGS, signal)])
   const { todo, partial } = readTodo(todoRes)
   const overview = readable(overviewRes) ? parseOverview(overviewRes.output) : null
   const jobs: WorkJob[] | WorkFailure =
-    overview === null ? { command: 'overview', code: overviewRes.failure ?? 'bad_output', exitStatus: overviewRes.exitStatus } : overview.jobs
+    overview === null
+      ? { command: 'overview', code: overviewRes.failure ?? 'bad_output', exitStatus: overviewRes.exitStatus }
+      : await attachWorkspaces(overview.jobs, listWorkspaces, signal)
   const status: Snapshot['status'] = !Array.isArray(todo) && !Array.isArray(jobs) ? 'cedarloom-failed' : 'ok'
   return { status, refreshedAt: now(), todo, todoPartial: partial, jobs }
 }
 
-export async function readWork(run: CedarloomRunner, signal: AbortSignal): Promise<Work> {
+export async function readWork(run: CedarloomRunner, signal: AbortSignal, listWorkspaces: WorkspaceLister): Promise<Work> {
   const [overview, queue, tasks] = await Promise.all([run(OVERVIEW_ARGS, signal), run(QUEUE_ARGS, signal), run(TASKS_ARGS, signal)])
   const work = readable(overview) ? parseOverview(overview.output) : null
   if (work === null) return failed({ command: 'overview', code: overview.failure ?? 'bad_output', exitStatus: overview.exitStatus })
   const order = readable(queue) ? parseQueue(queue.output) : null
   if (order === null) return failed({ command: 'queue', code: queue.failure ?? 'bad_output', exitStatus: queue.exitStatus })
-  return { failure: null, ...work, ...order, finished: readTasks(tasks) }
+  const jobs = await attachWorkspaces(work.jobs, listWorkspaces, signal)
+  return { failure: null, watcherRunning: work.watcherRunning, jobs, held: work.held, ...order, finished: readTasks(tasks) }
 }

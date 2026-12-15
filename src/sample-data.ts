@@ -3,51 +3,25 @@ import type { Snapshot, Work } from './protocol'
 
 const HOUR = 60 * 60 * 1000
 
+function fixtureJobs(now: number): Snapshot['jobs'] & Work['jobs'] {
+  return [
+    { kind: 'coordinator', repo: 'example-org/lantern', numbers: [44, 46], titles: ['Cache parsed manifests', 'Split the settings page'], sessionProvider: 'plain', status: 'running', started: now - HOUR, workspaceId: null },
+    { kind: 'follow-up', repo: 'example-org/harbor', numbers: [12], titles: ['Fix the flaky upload test'], sessionProvider: 'orca', status: 'needs-you', started: now - 10 * 60 * 1000, workspaceId: 'ws-harbor' }
+  ]
+}
+
 export function fixtureSnapshot(now: number): Snapshot {
   return {
     status: 'ok',
     refreshedAt: now - 2 * 60 * 1000,
     todo: [
-      {
-        kind: 'needs-owner',
-        target: 'example-org/lantern#42',
-        reason: 'labelled needs-owner: blocked: a required review missing',
-        command: null
-      },
-      {
-        kind: 'merge',
-        target: 'example-org/harbor#7',
-        reason: 'green and clean, merge is off',
-        command: ['gh', 'pr', 'merge', '7', '-R', 'example-org/harbor', '--squash']
-      },
-      {
-        kind: 'plugin-update',
-        target: '',
-        reason: 'cedarloom 0.37.0 is installed, 0.38.0 is released',
-        command: ['cedarloom', 'update']
-      }
+      { kind: 'needs-owner', target: 'example-org/lantern#42', reason: 'labelled needs-owner: blocked: a required review missing', command: null },
+      { kind: 'merge', target: 'example-org/harbor#7', reason: 'green and clean, merge is off', command: ['gh', 'pr', 'merge', '7', '-R', 'example-org/harbor', '--squash'] },
+      { kind: 'owner-issue', target: 'example-org/compass#9', reason: 'labelled cl:needs-human: Choose the cache directory', command: null },
+      { kind: 'plugin-update', target: '', reason: 'cedarloom 0.37.0 is installed, 0.38.0 is released', command: ['cedarloom', 'update'] }
     ],
     todoPartial: false,
-    jobs: [
-      {
-        kind: 'coordinator',
-        repo: 'example-org/lantern',
-        numbers: [44, 46],
-        titles: ['Cache parsed manifests', 'Split the settings page'],
-        sessionProvider: 'plain',
-        status: 'running',
-        started: now - HOUR
-      },
-      {
-        kind: 'follow-up',
-        repo: 'example-org/harbor',
-        numbers: [12],
-        titles: ['Fix the flaky upload test'],
-        sessionProvider: 'orca',
-        status: 'needs-you',
-        started: now - 10 * 60 * 1000
-      }
-    ]
+    jobs: fixtureJobs(now)
   }
 }
 
@@ -75,10 +49,7 @@ export function fixtureWork(now: number): Work {
   return {
     failure: null,
     watcherRunning: true,
-    jobs: [
-      { kind: 'coordinator', repo: 'example-org/lantern', numbers: [44, 46], titles: ['Cache parsed manifests', 'Split the settings page'], sessionProvider: 'plain', status: 'running', started: now - HOUR },
-      { kind: 'follow-up', repo: 'example-org/harbor', numbers: [12], titles: ['Fix the flaky upload test'], sessionProvider: 'orca', status: 'needs-you', started: now - 10 * 60 * 1000 }
-    ],
+    jobs: fixtureJobs(now),
     held: [{ at: 'example-org/lantern#48', time: now - 2 * HOUR, reason: 'not picked: it waits for the next batch, behind example-org/lantern#46' }],
     starts: [
       { class: 'ready', source: 'queue', repo: 'example-org/compass', number: 3, title: 'Move the tests to Vitest', priority: 'high', held: 'not picked: it waits for room under the worker cap' },

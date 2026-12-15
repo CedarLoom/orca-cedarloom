@@ -19,7 +19,8 @@ export type TodoStep = {
 }
 
 /** A job the local watcher runs (`cedarloom overview --json`, `inProgress`): its issues or pull
- *  requests and their titles, untrusted text from GitHub. `started` is null when unreadable. */
+ *  requests and their titles, untrusted text from GitHub. `started` is null when unreadable.
+ *  `workspaceId` is the matched local Orca workspace id, or null when no workspace matches. */
 export type WorkJob = {
   kind: string
   repo: string
@@ -28,6 +29,7 @@ export type WorkJob = {
   sessionProvider: string
   status: string
   started: number | null
+  workspaceId: string | null
 }
 
 /** A hold the watcher logged (`held`): `at` is `owner/repo#n` or another log key, `reason` its text. */
@@ -103,6 +105,8 @@ declare module 'orca' {
     'cedarloom.snapshot': { output: Snapshot }
     /** Runs `cedarloom todo --json` and `cedarloom overview --json --since 1m` (or joins the refresh already running). */
     'cedarloom.refresh': { output: Snapshot }
+    /** Focuses the first terminal of an Orca workspace matched to a running job. */
+    'cedarloom.focusTerminal': { input: { workspaceId: string }; output: { focused: boolean } }
   }
   interface PluginPanelEvents {
     /** Posted to every open panel after each refresh. */

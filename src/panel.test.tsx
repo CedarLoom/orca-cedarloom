@@ -24,26 +24,28 @@ void test('untrusted inbox text renders as plain text and links open checked git
   const snapshot = state({
     todo: [
       { kind: 'needs-owner', target: 'example-org/lantern#42', reason: HOSTILE, command: null },
+      { kind: 'owner-issue', target: 'example-org/compass#9', reason: HOSTILE, command: null },
       { kind: 'gh-login', target: '', reason: 'gh: not logged in', command: ['gh', 'auth', 'login'] }
     ],
     jobs: [
-      { kind: 'follow-up', repo: 'example-org/harbor', numbers: [12], titles: [HOSTILE], sessionProvider: 'orca', status: 'needs-you', started: NOW },
-      { kind: 'worker', repo: 'example-org/compass', numbers: [5], titles: ['Still running'], sessionProvider: 'plain', status: 'running', started: NOW }
+      { kind: 'follow-up', repo: 'example-org/harbor', numbers: [12], titles: [HOSTILE], sessionProvider: 'orca', status: 'needs-you', started: NOW, workspaceId: null },
+      { kind: 'worker', repo: 'example-org/compass', numbers: [5], titles: ['Still running'], sessionProvider: 'plain', status: 'running', started: NOW, workspaceId: null }
     ]
   })
   const view = await mountWith(snapshot)
-  assert.equal(view.findAll({ type: 'ListItem' }).length, 3)
+  assert.equal(view.findAll({ type: 'ListItem' }).length, 4)
   assert.equal(view.find({ type: 'ListItem', label: 'Still running' }), null)
   assert.deepEqual([view.findAll({ type: 'Markdown' }).length, view.findAll({ type: 'Link' }).length], [0, 0])
-  await view.press({ type: 'ListItem', label: HOSTILE })
-  // Press the pull request todo step as well (first match is the needs-you job, second is the todo step).
-  const hostileItems = view.findAll({ type: 'ListItem', label: HOSTILE })
-  assert.equal(hostileItems.length, 2)
-  assert.ok(hostileItems[1])
-  await view.press(hostileItems[1])
+  // Press the needs-you job, the needs-owner pull request, and the owner-issue step.
+  const [jobItem, prItem, issueItem] = view.findAll({ type: 'ListItem', label: HOSTILE })
+  assert.ok(jobItem && prItem && issueItem)
+  await view.press(jobItem)
+  await view.press(prItem)
+  await view.press(issueItem)
   assert.deepEqual(view.host.callsOf('shell.openExternal'), [
     { url: 'https://github.com/example-org/harbor/issues/12' },
-    { url: 'https://github.com/example-org/lantern/pull/42' }
+    { url: 'https://github.com/example-org/lantern/pull/42' },
+    { url: 'https://github.com/example-org/compass/issues/9' }
   ])
   assert.deepEqual([view.errors, view.refusals], [[], []])
   await view.unmount()
@@ -83,7 +85,7 @@ void test('a failed refresh shows its error code, never a stack, and keeps the l
   assert.equal(callout?.props['tone'], 'danger')
   assert.match(callout?.text ?? '', /timeout/)
   assert.equal(/worker\.ts/.test(callout?.text ?? ''), false)
-  assert.equal(view.findAll({ type: 'ListItem' }).length, 4)
+  assert.equal(view.findAll({ type: 'ListItem' }).length, 5)
   await view.unmount()
 })
 
@@ -134,7 +136,7 @@ void test('during Refresh the last Inbox and Work data stay shown, with the spin
   await flush()
   assert.equal(view.findAll({ type: 'Spinner' }).length, 1)
   assert.equal(view.find({ type: 'IconButton', label: 'Refresh' })?.disabled, true)
-  assert.equal(view.findAll({ type: 'ListItem' }).length, 4)
+  assert.equal(view.findAll({ type: 'ListItem' }).length, 5)
   nextRefresh.resolve(initialSnapshot)
   await inboxRefresh
   assert.equal(view.findAll({ type: 'Spinner' }).length, 0)
@@ -191,5 +193,80 @@ void test('a finished task opens its pull request, or its issue without one', as
   await view.press({ type: 'ListItem', label: 'example-org/lantern issue #40, pull request #43' })
   await view.press({ type: 'ListItem', label: 'example-org/compass issue #2' })
   assert.deepEqual(view.host.callsOf('shell.openExternal'), [{ url: 'https://github.com/example-org/lantern/pull/43' }, { url: 'https://github.com/example-org/compass/issues/2' }])
+  await view.unmount()
+})
+
+void test('a matched job row focuses its Orca terminal, falls back to GitHub when focus fails, and unmatched rows open GitHub', async () => {
+  const focusedWorkspaces: string[] = []
+  let focusResult = true
+  const host = mockHost({
+    requests: {
+      'cedarloom.snapshot': fixtureSnapshot(NOW),
+      'cedarloom.refresh': fixtureSnapshot(NOW),
+      'cedarloom.work': fixtureWork(NOW),
+      'cedarloom.focusTerminal': ({ workspaceId }) => {
+        focusedWorkspaces.push(workspaceId)
+        return { focused: focusResult }
+      }
+    },
+    storage: { tab: 'inbox' }
+  })
+  const view = await mount(panel, { host })
+
+  // Matched needs-you job in Inbox focuses its Orca terminal instead of opening GitHub.
+  await view.press({ type: 'ListItem', label: 'Fix the flaky upload test' })
+  assert.deepEqual(focusedWorkspaces, ['ws-harbor'])
+  assert.deepEqual(view.host.callsOf('shell.openExternal'), [])
+
+  // When focusing fails (e.g. terminal closed), pressing falls back to GitHub.
+  focusResult = false
+  await view.press({ type: 'ListItem', label: 'Fix the flaky upload test' })
+  assert.deepEqual(focusedWorkspaces, ['ws-harbor', 'ws-harbor'])
+  assert.deepEqual(view.host.callsOf('shell.openExternal'), [{ url: 'https://github.com/example-org/harbor/issues/12' }])
+
+  // In Work tab, matched job focuses its terminal and unmatched plain job opens GitHub directly.
+  focusResult = true
+  await view.select({ type: 'Tabs' }, 'work')
+  await view.press({ type: 'ListItem', label: 'Fix the flaky upload test' })
+  await view.press({ type: 'ListItem', label: 'Cache parsed manifests; Split the settings page' })
+  assert.deepEqual(focusedWorkspaces, ['ws-harbor', 'ws-harbor', 'ws-harbor'])
+  assert.deepEqual(view.host.callsOf('shell.openExternal'), [
+    { url: 'https://github.com/example-org/harbor/issues/12' },
+    { url: 'https://github.com/example-org/lantern/issues/44' }
+  ])
+  assert.deepEqual([view.errors, view.refusals], [[], []])
+  await view.unmount()
+})
+
+void test('a superseded focus request returning focused: false does not open GitHub', async () => {
+  const first = deferred<{ focused: boolean }>()
+  const second = deferred<{ focused: boolean }>()
+  let calls = 0
+  const host = mockHost({
+    requests: {
+      'cedarloom.snapshot': fixtureSnapshot(NOW),
+      'cedarloom.refresh': fixtureSnapshot(NOW),
+      'cedarloom.focusTerminal': () => {
+        calls += 1
+        if (calls === 1) {
+          first.markStarted()
+          return first.promise
+        }
+        second.markStarted()
+        return second.promise
+      }
+    },
+    storage: { tab: 'inbox' }
+  })
+  const view = await mount(panel, { host })
+  const firstPress = view.press({ type: 'ListItem', label: 'Fix the flaky upload test' })
+  await first.started
+  const secondPress = view.press({ type: 'ListItem', label: 'Fix the flaky upload test' })
+  await second.started
+  first.resolve({ focused: false })
+  second.resolve({ focused: true })
+  await Promise.all([firstPress, secondPress])
+  assert.deepEqual(view.host.callsOf('shell.openExternal'), [])
+  assert.deepEqual([view.errors, view.refusals], [[], []])
   await view.unmount()
 })

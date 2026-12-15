@@ -37,15 +37,38 @@ export function CedarloomFailure(props: { failure: WorkFailure }) {
   return <Callout tone="danger" title={`cedarloom ${command} failed`}>{`Error code: ${code}. Exit status: ${exitStatus ?? 'none'}.`}</Callout>
 }
 
+let focusPress = 0
+
+async function pressJob(job: WorkJob, workspaceId: string): Promise<void> {
+  const press = ++focusPress
+  try {
+    const { focused } = await plugin.request('cedarloom.focusTerminal', { workspaceId })
+    if (focused || press !== focusPress) return
+  } catch {
+    if (press !== focusPress) return
+  }
+  const firstNumber = job.numbers[0]
+  if (firstNumber !== undefined) await openOnGitHub(job.repo, 'issues', firstNumber)
+}
+
+function jobActionProps(job: WorkJob) {
+  if (job.workspaceId !== null) {
+    const { workspaceId } = job
+    return { icon: 'terminal' as const, onPress: () => pressJob(job, workspaceId) }
+  }
+  const firstNumber = job.numbers[0]
+  if (firstNumber !== undefined && isRepoName(job.repo)) {
+    return { icon: 'open-external' as const, onPress: () => openOnGitHub(job.repo, 'issues', firstNumber) }
+  }
+  return {}
+}
+
 export function JobItem(props: { job: WorkJob }) {
   const { job } = props
   const items = job.numbers.map((n) => `#${n}`).join(', ')
   const refText = items === '' ? job.repo : `${job.repo} ${items}`
-  const firstNumber = job.numbers[0]
-  const canOpen = firstNumber !== undefined && isRepoName(job.repo)
-  const linkProps = canOpen ? { icon: 'open-external' as const, onPress: () => openOnGitHub(job.repo, 'issues', firstNumber) } : {}
   return (
-    <ListItem title={job.titles.filter((t) => t !== '').join('; ') || refText} description={`${job.kind}, ${refText}`} {...linkProps}>
+    <ListItem title={job.titles.filter((t) => t !== '').join('; ') || refText} description={`${job.kind}, ${refText}`} {...jobActionProps(job)}>
       <Row gap="xs" wrap>
         {job.status === 'needs-you' ? <Badge tone="warning">needs-you</Badge> : null}
         {job.sessionProvider === '' ? null : <Badge tone="neutral">{job.sessionProvider}</Badge>}

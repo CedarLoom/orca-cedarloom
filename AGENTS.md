@@ -17,7 +17,7 @@ CI runs these, actionlint, `reuse lint` and zizmor through `.github/workflows/ch
 ## Rules
 
 - The manifest declares only the capabilities a feature uses; a new capability names its reason in the pull request.
-- The worker only reads: `cedarloom` runs through `spawn` in `src/cedarloom-runner.ts`, never through a shell, only with the fixed argument arrays in `src/work.ts`, on each refresh (`todo`, `overview`) and when the Work tab opens or refreshes (`overview`, `queue`, `tasks`). Each array only reads, and the worker never runs `gh` or `claude` directly.
+- The worker only reads through `cedarloom`: `cedarloom` runs through `spawn` in `src/cedarloom-runner.ts`, never through a shell, only with the fixed argument arrays in `src/work.ts`, on each refresh (`todo`, `overview`) and when the Work tab opens or refreshes (`overview`, `queue`, `tasks`). Each array only reads, and the worker never runs `gh` or `claude` directly. Orca's `workspace.list`, `terminal.list` and `terminal.focus` match a job's `worktree` to its local Orca workspace and focus its first terminal.
 - Text from GitHub and `cedarloom` (titles, reasons, targets, commands) goes into text props only, never into `Markdown`, a URL or a command line; links are built from the checked repository name and the number in `src/github-links.ts`.
 - Check scenarios answer the panel's requests themselves (`requests`), so `orca plugin check` never runs `cedarloom`; their data is invented.
 - Pull request titles follow Conventional Commits (`feat:`, `fix:`, `chore:` ...): main is squash-merged and release-please builds the changelog, the `vX.Y.Z` tag and the version in `orca-plugin.json` from them.
