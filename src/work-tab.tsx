@@ -37,14 +37,15 @@ export function CedarloomFailure(props: { failure: WorkFailure }) {
   return <Callout tone="danger" title={`cedarloom ${command} failed`}>{`Error code: ${code}. Exit status: ${exitStatus ?? 'none'}.`}</Callout>
 }
 
-async function pressJob(job: WorkJob): Promise<void> {
-  if (job.workspaceId !== null) {
-    try {
-      const { focused } = await plugin.request('cedarloom.focusTerminal', { workspaceId: job.workspaceId })
-      if (focused) return
-    } catch {
-      // Fall back to GitHub when the workspace or its terminal is gone.
-    }
+let focusPress = 0
+
+async function pressJob(job: WorkJob, workspaceId: string): Promise<void> {
+  const press = ++focusPress
+  try {
+    const { focused } = await plugin.request('cedarloom.focusTerminal', { workspaceId })
+    if (focused || press !== focusPress) return
+  } catch {
+    if (press !== focusPress) return
   }
   const firstNumber = job.numbers[0]
   if (firstNumber !== undefined) await openOnGitHub(job.repo, 'issues', firstNumber)
@@ -52,7 +53,8 @@ async function pressJob(job: WorkJob): Promise<void> {
 
 function jobActionProps(job: WorkJob) {
   if (job.workspaceId !== null) {
-    return { icon: 'terminal' as const, onPress: () => pressJob(job) }
+    const { workspaceId } = job
+    return { icon: 'terminal' as const, onPress: () => pressJob(job, workspaceId) }
   }
   const firstNumber = job.numbers[0]
   if (firstNumber !== undefined && isRepoName(job.repo)) {

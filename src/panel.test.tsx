@@ -237,3 +237,36 @@ void test('a matched job row focuses its Orca terminal, falls back to GitHub whe
   assert.deepEqual([view.errors, view.refusals], [[], []])
   await view.unmount()
 })
+
+void test('a superseded focus request returning focused: false does not open GitHub', async () => {
+  const first = deferred<{ focused: boolean }>()
+  const second = deferred<{ focused: boolean }>()
+  let calls = 0
+  const host = mockHost({
+    requests: {
+      'cedarloom.snapshot': fixtureSnapshot(NOW),
+      'cedarloom.refresh': fixtureSnapshot(NOW),
+      'cedarloom.focusTerminal': () => {
+        calls += 1
+        if (calls === 1) {
+          first.markStarted()
+          return first.promise
+        }
+        second.markStarted()
+        return second.promise
+      }
+    },
+    storage: { tab: 'inbox' }
+  })
+  const view = await mount(panel, { host })
+  const firstPress = view.press({ type: 'ListItem', label: 'Fix the flaky upload test' })
+  await first.started
+  const secondPress = view.press({ type: 'ListItem', label: 'Fix the flaky upload test' })
+  await second.started
+  first.resolve({ focused: false })
+  second.resolve({ focused: true })
+  await Promise.all([firstPress, secondPress])
+  assert.deepEqual(view.host.callsOf('shell.openExternal'), [])
+  assert.deepEqual([view.errors, view.refusals], [[], []])
+  await view.unmount()
+})

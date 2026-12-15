@@ -9,7 +9,7 @@ const NOW = Date.parse('2026-06-01T12:00:00Z')
 
 const ok = (output: string): CommandResult => ({ failure: null, exitStatus: 0, output })
 
-// Recorded from `cedarloom todo --json` (CLI 0.40.0), names and numbers replaced with invented ones.
+// Shaped from `cedarloom todo --json` (with owner-issue steps), names and numbers replaced with invented ones.
 const TODO = JSON.stringify({
   steps: [
     { kind: 'plugin-update', target: '', reason: 'cedarloom 0.37.0 is installed, 0.38.0 is released', command: ['cedarloom', 'update'] },
@@ -19,7 +19,7 @@ const TODO = JSON.stringify({
   ]
 })
 
-// Recorded from `cedarloom overview --json` (CLI 0.40.0 with branch and worktree), names, numbers, titles and ids replaced with invented ones.
+// Shaped from `cedarloom overview --json` (with branch and worktree), names, numbers, titles and ids replaced with invented ones.
 const OVERVIEW = `{
   "since": "2026-06-01T11:59:00Z",
   "health": { "running": true, "pid": 4120, "polled": "2026-06-01T11:58:10.000Z", "ended": null, "sessionProvider": "plain", "maxWorkers": "auto", "log": "watcher.log" },
