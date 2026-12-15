@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/CedarLoom/orca-cedarloom/compare/v0.6.0...v0.7.0) (2026-12-15)
+
+
+### Features
+
+* list owner-issue steps in Inbox and focus matched Orca job terminals ([#88](https://github.com/CedarLoom/orca-cedarloom/issues/88)) ([fc5478c](https://github.com/CedarLoom/orca-cedarloom/commit/fc5478c0a5f4b2322e4df1a599d9263e42257a49))
+
 ## [0.6.0](https://github.com/CedarLoom/orca-cedarloom/compare/v0.5.0...v0.6.0) (2026-12-14)
 
 
