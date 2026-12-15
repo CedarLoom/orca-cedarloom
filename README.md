@@ -2,7 +2,7 @@
 
 This plugin puts two things in one panel of [Orca](https://github.com/stablyai/orca), an app for running coding agents: the open owner steps and jobs waiting for you, and what the CedarLoom watcher on this machine runs and waits for. It is for people who use Orca and let [CedarLoom](https://github.com/CedarLoom/cedarloom) agents work on their GitHub repositories.
 
-This plugin only reads through the CedarLoom command line (`cedarloom`). It never writes to GitHub and changes nothing of the watcher: to reorder its queue, use `cedarloom queue move`.
+This plugin reads through the CedarLoom command line (`cedarloom`) and focuses a matched Orca workspace's terminal when you press a job row. It never writes to GitHub and changes nothing of the watcher: to reorder its queue, use `cedarloom queue move`.
 
 ## Install
 
@@ -27,7 +27,7 @@ Then:
 
 The CedarLoom panel in Orca's right sidebar fills in, and a bell with a number appears in the status bar at the bottom of Orca.
 
-- **Inbox tab**: every open step from `cedarloom todo --json` (`gh-login`, `plugin-update`, `watcher`, `merge`, `needs-owner` and any later kinds) and every active job from `cedarloom overview --json --since 1m` whose status is `needs-you`. Items tied to a repository and number open on GitHub.
+- **Inbox tab**: every open step from `cedarloom todo --json` (`gh-login`, `plugin-update`, `watcher`, `merge`, `needs-owner`, `owner-issue` and any later kinds) and every active job from `cedarloom overview --json --since 1m` whose status is `needs-you`. A job row whose `worktree` matches a local Orca workspace focuses that workspace's first terminal; other items tied to a repository and number open on GitHub.
 - **Work tab**, from the CedarLoom command line:
   - **In progress**: the watcher's jobs, each with its repository, issues or pull requests, session provider, status badge when waiting for you, and start time;
   - **Held**: what the watcher holds back, with its reason and since when;
@@ -35,7 +35,7 @@ The CedarLoom panel in Orca's right sidebar fills in, and a bell with a number a
   - **Queued, not reached by the last poll**: issues in your queue the watcher has not looked at yet;
   - **Recently finished**: the last ten tasks that finished in the last 30 days, newest first, each with its outcome, score and hours to merge.
 
-  Each entry with an issue or pull request opens it on GitHub. A command line without `cedarloom tasks` gets a note to run `cedarloom update` in place of the finished tasks; the rest of the tab works as before.
+  A job row whose `worktree` matches a local Orca workspace focuses that workspace's first terminal; each other entry with an issue or pull request opens it on GitHub. A command line without `cedarloom tasks` gets a note to run `cedarloom update` in place of the finished tasks; the rest of the tab works as before.
 - **Status bar**: the number of items in the Inbox, in the warning color while any are open or a read was partial. Click it to switch the panel to the Inbox tab.
 
 The plugin refreshes when Orca starts, when you open the panel, when you press Refresh, and every 5 minutes. During Refresh, the last Inbox and Work data stay shown and only the header shows a spinner. The Work tab reads the watcher when you open the tab and when you press Refresh on it.

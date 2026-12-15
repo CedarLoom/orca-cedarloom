@@ -37,15 +37,36 @@ export function CedarloomFailure(props: { failure: WorkFailure }) {
   return <Callout tone="danger" title={`cedarloom ${command} failed`}>{`Error code: ${code}. Exit status: ${exitStatus ?? 'none'}.`}</Callout>
 }
 
+async function pressJob(job: WorkJob): Promise<void> {
+  if (job.workspaceId !== null) {
+    try {
+      const { focused } = await plugin.request('cedarloom.focusTerminal', { workspaceId: job.workspaceId })
+      if (focused) return
+    } catch {
+      // Fall back to GitHub when the workspace or its terminal is gone.
+    }
+  }
+  const firstNumber = job.numbers[0]
+  if (firstNumber !== undefined) await openOnGitHub(job.repo, 'issues', firstNumber)
+}
+
+function jobActionProps(job: WorkJob) {
+  if (job.workspaceId !== null) {
+    return { icon: 'terminal' as const, onPress: () => pressJob(job) }
+  }
+  const firstNumber = job.numbers[0]
+  if (firstNumber !== undefined && isRepoName(job.repo)) {
+    return { icon: 'open-external' as const, onPress: () => openOnGitHub(job.repo, 'issues', firstNumber) }
+  }
+  return {}
+}
+
 export function JobItem(props: { job: WorkJob }) {
   const { job } = props
   const items = job.numbers.map((n) => `#${n}`).join(', ')
   const refText = items === '' ? job.repo : `${job.repo} ${items}`
-  const firstNumber = job.numbers[0]
-  const canOpen = firstNumber !== undefined && isRepoName(job.repo)
-  const linkProps = canOpen ? { icon: 'open-external' as const, onPress: () => openOnGitHub(job.repo, 'issues', firstNumber) } : {}
   return (
-    <ListItem title={job.titles.filter((t) => t !== '').join('; ') || refText} description={`${job.kind}, ${refText}`} {...linkProps}>
+    <ListItem title={job.titles.filter((t) => t !== '').join('; ') || refText} description={`${job.kind}, ${refText}`} {...jobActionProps(job)}>
       <Row gap="xs" wrap>
         {job.status === 'needs-you' ? <Badge tone="warning">needs-you</Badge> : null}
         {job.sessionProvider === '' ? null : <Badge tone="neutral">{job.sessionProvider}</Badge>}

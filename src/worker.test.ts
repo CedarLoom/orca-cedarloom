@@ -1,6 +1,6 @@
 // The worker over a fake cedarloom CLI: refresh (`todo` + `overview`), status bar count,
 // `cedarloom.showInbox`, and the Work tab (`overview` + `queue` + `tasks`).
-import { assert, mockHost, mountWorker, test } from 'orca/testing'
+import { assert, hostError, mockHost, mountWorker, test } from 'orca/testing'
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { CedarloomRunner, CommandResult } from './cedarloom-runner'
 import { start } from './worker'
@@ -9,22 +9,23 @@ const NOW = Date.parse('2026-06-01T12:00:00Z')
 
 const ok = (output: string): CommandResult => ({ failure: null, exitStatus: 0, output })
 
-// Recorded from `cedarloom todo --json` (CLI 0.38.0), names and numbers replaced with invented ones.
+// Recorded from `cedarloom todo --json` (CLI 0.40.0), names and numbers replaced with invented ones.
 const TODO = JSON.stringify({
   steps: [
     { kind: 'plugin-update', target: '', reason: 'cedarloom 0.37.0 is installed, 0.38.0 is released', command: ['cedarloom', 'update'] },
     { kind: 'merge', target: 'example-org/harbor#7', reason: 'green and clean, merge is off', command: ['gh', 'pr', 'merge', '7', '-R', 'example-org/harbor', '--squash'] },
-    { kind: 'needs-owner', target: 'example-org/lantern#42', reason: 'labelled needs-owner: blocked: a required review missing', page: 'https://github.com/example-org/lantern/pull/42' }
+    { kind: 'needs-owner', target: 'example-org/lantern#42', reason: 'labelled needs-owner: blocked: a required review missing', page: 'https://github.com/example-org/lantern/pull/42' },
+    { kind: 'owner-issue', target: 'example-org/compass#9', reason: 'labelled cl:needs-human: Choose the cache directory', page: 'https://github.com/example-org/compass/issues/9' }
   ]
 })
 
-// Recorded from `cedarloom overview --json` (CLI 0.25.0+ with sessionProvider), names, numbers, titles and ids replaced with invented ones.
+// Recorded from `cedarloom overview --json` (CLI 0.40.0 with branch and worktree), names, numbers, titles and ids replaced with invented ones.
 const OVERVIEW = `{
   "since": "2026-06-01T11:59:00Z",
   "health": { "running": true, "pid": 4120, "polled": "2026-06-01T11:58:10.000Z", "ended": null, "sessionProvider": "plain", "maxWorkers": "auto", "log": "watcher.log" },
   "inProgress": [
-    { "kind": "coordinator", "repo": "example-org/lantern", "numbers": [12, 15], "titles": ["Cache parsed manifests", "Add a dark theme"], "sessionProvider": "plain", "started": "2026-06-01T11:00:00.000Z", "status": "running", "job": "0b7c2f6e-1111-4c4c-9a9a-000000000001" },
-    { "kind": "follow-up", "repo": "example-org/harbor", "numbers": [40], "titles": [""], "sessionProvider": "terminal", "started": "2026-06-01T11:30:00.000Z", "status": "needs-you", "job": "0b7c2f6e-1111-4c4c-9a9a-000000000002" }
+    { "kind": "coordinator", "repo": "example-org/lantern", "numbers": [12, 15], "titles": ["Cache parsed manifests", "Add a dark theme"], "sessionProvider": "plain", "branch": "feat/12-cache", "worktree": "/work/plain/lantern-12", "started": "2026-06-01T11:00:00.000Z", "status": "running", "job": "0b7c2f6e-1111-4c4c-9a9a-000000000001" },
+    { "kind": "follow-up", "repo": "example-org/harbor", "numbers": [40], "titles": [""], "sessionProvider": "orca", "branch": "fix/40-upload", "worktree": "/work/orca/harbor-40/", "started": "2026-06-01T11:30:00.000Z", "status": "needs-you", "job": "0b7c2f6e-1111-4c4c-9a9a-000000000002" }
   ],
   "pullRequests": [
     { "repo": "example-org/harbor", "number": 40, "title": "Fix the flaky upload test", "url": "https://github.com/example-org/harbor/pull/40", "checks": "pending", "mergeState": "unstable", "watcher": "skip: its follow-up worker runs", "followUps": 1, "needsOwner": null }
@@ -61,9 +62,18 @@ function fakeCedarloom(answers: Record<string, CommandResult>): { cedarloom: Ced
   return { cedarloom, seen }
 }
 
-async function mountWith(answers: Record<string, CommandResult>, tab = 'work') {
+const WORKSPACES = {
+  workspaces: [
+    // Same path as the plain job, on an SSH host: must not match a local worktree.
+    { id: 'ws-remote', kind: 'worktree', name: 'lantern-12', path: '/work/plain/lantern-12', branch: 'feat/12-cache', hostId: 'ssh:devbox' },
+    { id: 'ws-harbor', kind: 'worktree', name: 'harbor-40', path: '/work/orca/harbor-40', branch: 'fix/40-upload', hostId: 'local' }
+  ],
+  truncated: false
+}
+
+async function mountWith(answers: Record<string, CommandResult>, tab = 'work', results: Record<string, unknown> = {}) {
   const fake = fakeCedarloom(answers)
-  const host = mockHost({ storage: { tab } })
+  const host = mockHost({ storage: { tab }, results: { 'workspace.list': WORKSPACES, ...results } })
   const deps = { cedarloom: fake.cedarloom, now: () => NOW, every: () => () => undefined }
   const main = { default: (orca: OrcaWorkerApi) => start(orca, deps) }
   const worker = await mountWorker(main, { host, commands: ['cedarloom.showInbox'] })
@@ -82,6 +92,7 @@ function lastStatusBar(worker: Awaited<ReturnType<typeof mountWith>>['worker']):
 
 void test('each refresh runs todo and overview and counts todo steps plus needs-you jobs', async () => {
   const { worker, seen } = await mountWith({ todo: ok(TODO), overview: ok(OVERVIEW) })
+  await worker.request('cedarloom.refresh')
   seen.length = 0
   const snapshot = await worker.request('cedarloom.refresh')
   assert.deepEqual(seen, [['todo', '--json'], ['overview', '--json', '--since', '1m']])
@@ -91,14 +102,15 @@ void test('each refresh runs todo and overview and counts todo steps plus needs-
   assert.deepEqual(snapshot.todo, [
     { kind: 'plugin-update', target: '', reason: 'cedarloom 0.37.0 is installed, 0.38.0 is released', command: ['cedarloom', 'update'] },
     { kind: 'merge', target: 'example-org/harbor#7', reason: 'green and clean, merge is off', command: ['gh', 'pr', 'merge', '7', '-R', 'example-org/harbor', '--squash'] },
-    { kind: 'needs-owner', target: 'example-org/lantern#42', reason: 'labelled needs-owner: blocked: a required review missing', command: null }
+    { kind: 'needs-owner', target: 'example-org/lantern#42', reason: 'labelled needs-owner: blocked: a required review missing', command: null },
+    { kind: 'owner-issue', target: 'example-org/compass#9', reason: 'labelled cl:needs-human: Choose the cache directory', command: null }
   ])
   assert.deepEqual(snapshot.jobs, [
-    { kind: 'coordinator', repo: 'example-org/lantern', numbers: [12, 15], titles: ['Cache parsed manifests', 'Add a dark theme'], sessionProvider: 'plain', status: 'running', started: Date.parse('2026-06-01T11:00:00Z') },
-    { kind: 'follow-up', repo: 'example-org/harbor', numbers: [40], titles: [''], sessionProvider: 'terminal', status: 'needs-you', started: Date.parse('2026-06-01T11:30:00Z') }
+    { kind: 'coordinator', repo: 'example-org/lantern', numbers: [12, 15], titles: ['Cache parsed manifests', 'Add a dark theme'], sessionProvider: 'plain', status: 'running', started: Date.parse('2026-06-01T11:00:00Z'), workspaceId: null },
+    { kind: 'follow-up', repo: 'example-org/harbor', numbers: [40], titles: [''], sessionProvider: 'orca', status: 'needs-you', started: Date.parse('2026-06-01T11:30:00Z'), workspaceId: 'ws-harbor' }
   ])
-  // 3 todo steps + 1 needs-you job = 4 (the running job is not counted in the Inbox).
-  assert.deepEqual(lastStatusBar(worker), { id: 'inbox', text: '4', tone: 'warning' })
+  // 4 todo steps + 1 needs-you job = 5 (the running job is not counted in the Inbox).
+  assert.deepEqual(lastStatusBar(worker), { id: 'inbox', text: '5', tone: 'warning' })
   assert.equal(worker.posts.at(-1)?.event, 'cedarloom.updated')
   assert.deepEqual(worker.refusals, [])
   await worker.deactivate()
@@ -136,10 +148,10 @@ void test('a todo read that warned (exit status 1) keeps its steps and marks the
   const snapshot = await worker.request('cedarloom.refresh')
   assert.equal(snapshot.status, 'ok')
   assert.equal(snapshot.todoPartial, true)
-  assert.equal(Array.isArray(snapshot.todo) ? snapshot.todo.length : 0, 3)
-  assert.deepEqual(lastStatusBar(worker), { id: 'inbox', text: '4?', tone: 'warning' })
+  assert.equal(Array.isArray(snapshot.todo) ? snapshot.todo.length : 0, 4)
+  assert.deepEqual(lastStatusBar(worker), { id: 'inbox', text: '5?', tone: 'warning' })
   const reply = await worker.command('cedarloom.showInbox')
-  assert.match(String(reply), /\b4\?/)
+  assert.match(String(reply), /\b5\?/)
   await worker.deactivate()
 })
 
@@ -157,9 +169,9 @@ void test('when overview fails but todo succeeds, todo steps still appear with a
   const { worker } = await mountWith({ todo: ok(TODO), overview: { failure: 'timeout', exitStatus: null, output: '' } })
   const snapshot = await worker.request('cedarloom.refresh')
   assert.equal(snapshot.status, 'ok')
-  assert.equal(Array.isArray(snapshot.todo) ? snapshot.todo.length : 0, 3)
+  assert.equal(Array.isArray(snapshot.todo) ? snapshot.todo.length : 0, 4)
   assert.deepEqual(snapshot.jobs, { command: 'overview', code: 'timeout', exitStatus: null })
-  assert.deepEqual(lastStatusBar(worker), { id: 'inbox', text: '3?', tone: 'warning' })
+  assert.deepEqual(lastStatusBar(worker), { id: 'inbox', text: '4?', tone: 'warning' })
   await worker.deactivate()
 })
 
@@ -177,7 +189,7 @@ void test('the status bar command selects the Inbox tab', async () => {
   const { worker } = await mountWith({ todo: ok(TODO), overview: ok(OVERVIEW) }, 'work')
   await worker.request('cedarloom.refresh')
   const reply = await worker.command('cedarloom.showInbox')
-  assert.match(String(reply), /\b4\b/)
+  assert.match(String(reply), /\b5\b/)
   assert.equal(worker.host.data().storage['tab'], 'inbox')
   await worker.deactivate()
 })
@@ -189,8 +201,8 @@ void test('the Work read runs the overview, the queue and the tasks and passes o
     failure: null,
     watcherRunning: true,
     jobs: [
-      { kind: 'coordinator', repo: 'example-org/lantern', numbers: [12, 15], titles: ['Cache parsed manifests', 'Add a dark theme'], sessionProvider: 'plain', status: 'running', started: Date.parse('2026-06-01T11:00:00Z') },
-      { kind: 'follow-up', repo: 'example-org/harbor', numbers: [40], titles: [''], sessionProvider: 'terminal', status: 'needs-you', started: Date.parse('2026-06-01T11:30:00Z') }
+      { kind: 'coordinator', repo: 'example-org/lantern', numbers: [12, 15], titles: ['Cache parsed manifests', 'Add a dark theme'], sessionProvider: 'plain', status: 'running', started: Date.parse('2026-06-01T11:00:00Z'), workspaceId: null },
+      { kind: 'follow-up', repo: 'example-org/harbor', numbers: [40], titles: [''], sessionProvider: 'orca', status: 'needs-you', started: Date.parse('2026-06-01T11:30:00Z'), workspaceId: 'ws-harbor' }
     ],
     held: [
       { at: 'example-org/lantern#18', time: Date.parse('2026-06-01T10:00:00Z'), reason: 'not picked: it waits for the next batch (readyIssues.batch 2), behind example-org/lantern#15' },
@@ -260,3 +272,48 @@ for (const [name, answers, failure] of WORK_FAILURES) {
     await worker.deactivate()
   })
 }
+
+void test('cedarloom.focusTerminal focuses the matched workspace first terminal', async () => {
+  const { worker } = await mountWith({ todo: ok(TODO), overview: ok(OVERVIEW) }, 'inbox', {
+    'terminal.list': { terminals: [{ id: 'term-1', title: 'Agent' }, { id: 'term-2', title: 'Shell' }], truncated: false },
+    'terminal.focus': { focused: true }
+  })
+  assert.deepEqual(await worker.request('cedarloom.focusTerminal', { workspaceId: 'ws-harbor' }), { focused: true })
+  assert.deepEqual(worker.host.callsOf('terminal.list'), [{ workspaceId: 'ws-harbor' }])
+  assert.deepEqual(worker.host.callsOf('terminal.focus'), [{ terminalId: 'term-1' }])
+  assert.deepEqual(worker.refusals, [])
+  await worker.deactivate()
+})
+
+void test('cedarloom.focusTerminal returns focused: false when a workspace has no terminals', async () => {
+  const { worker } = await mountWith({ todo: ok(TODO), overview: ok(OVERVIEW) }, 'inbox', {
+    'terminal.list': { terminals: [], truncated: false }
+  })
+  assert.deepEqual(await worker.request('cedarloom.focusTerminal', { workspaceId: 'ws-harbor' }), { focused: false })
+  assert.deepEqual(worker.host.callsOf('terminal.focus'), [])
+  await worker.deactivate()
+})
+
+void test('malformed overview worktree is rejected as bad_output', async () => {
+  const badOverview = JSON.stringify({
+    health: { running: true },
+    inProgress: [{ kind: 'worker', repo: 'example-org/lantern', numbers: [1], titles: ['Work'], worktree: 42 }],
+    held: []
+  })
+  const { worker } = await mountWith({ todo: ok(TODO), overview: ok(badOverview) })
+  const snapshot = await worker.request('cedarloom.refresh')
+  assert.deepEqual(snapshot.jobs, { command: 'overview', code: 'bad_output', exitStatus: 0 })
+  await worker.deactivate()
+})
+
+void test('workspace.list failure leaves jobs readable with null workspaceId', async () => {
+  const { worker } = await mountWith({ todo: ok(TODO), overview: ok(OVERVIEW) }, 'inbox', {
+    'workspace.list': () => {
+      throw hostError('unavailable')
+    }
+  })
+  const snapshot = await worker.request('cedarloom.refresh')
+  assert.equal(snapshot.status, 'ok')
+  assert.deepEqual(Array.isArray(snapshot.jobs) ? snapshot.jobs.map((j) => j.workspaceId) : null, [null, null])
+  await worker.deactivate()
+})

@@ -5,7 +5,7 @@ import type { Snapshot } from './protocol'
 import { emptyOkSnapshot, fixtureSnapshot, fixtureWork, missingCedarloom, missingSnapshot, withoutTasks } from './sample-data'
 
 function answers(snapshot: Snapshot) {
-  return { 'cedarloom.snapshot': snapshot, 'cedarloom.refresh': snapshot }
+  return { 'cedarloom.snapshot': snapshot, 'cedarloom.refresh': snapshot, 'cedarloom.focusTerminal': { focused: true } }
 }
 
 const now = Date.now()
