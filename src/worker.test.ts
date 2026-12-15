@@ -231,6 +231,15 @@ void test('an overview that warned (exit status 1) still gives its rows', async 
   await worker.deactivate()
 })
 
+void test('a Work read reports watcherRunning: false when the watcher is not running', async () => {
+  const stopped = JSON.stringify({ health: { running: false }, inProgress: [], held: [] })
+  const { worker } = await mountWith({ todo: ok(TODO), overview: ok(stopped), queue: ok(QUEUE), tasks: ok(TASKS) })
+  const work = await worker.request('cedarloom.work')
+  const finishedCount = Array.isArray(work.finished) ? work.finished.length : work.finished
+  assert.deepEqual([work.failure, work.watcherRunning, work.jobs.length, work.starts.length, finishedCount], [null, false, 0, 2, 3])
+  await worker.deactivate()
+})
+
 const endedOn = (day: number) => ({ repo: 'example-org/lantern', issue: day, pr: null, outcome: 'failed', start: '2026-05-01T00:00:00.000Z', end: `2026-05-${String(day).padStart(2, '0')}T00:00:00.000Z`, score: 50 })
 
 void test('the finished tasks are the newest ten', async () => {
@@ -243,6 +252,7 @@ void test('the finished tasks are the newest ten', async () => {
 
 const TASKS_FAILURES = [
   ['a CLI without the tasks command (exit status 2)', { failure: 'failed', exitStatus: 2, output: '' }, { command: 'tasks', code: 'too_old', exitStatus: 2 }],
+  ['tasks failing with a non-2 exit status', { failure: 'failed', exitStatus: 1, output: '' }, { command: 'tasks', code: 'failed', exitStatus: 1 }],
   ['a finished task without its score', ok('[{"repo": "example-org/lantern", "issue": 1, "pr": 2, "outcome": "merged", "start": "2026-05-30T10:00:00Z", "end": "2026-05-30T11:00:00Z"}]'), { command: 'tasks', code: 'bad_output', exitStatus: 0 }],
   ['tasks that timed out', { failure: 'timeout', exitStatus: null, output: '' }, { command: 'tasks', code: 'timeout', exitStatus: null }]
 ] as const
