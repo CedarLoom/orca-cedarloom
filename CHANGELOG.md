@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.6.0](https://github.com/CedarLoom/orca-cedarloom/compare/v0.5.0...v0.6.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* back the Inbox with cedarloom todo and active jobs with cedarloom overview, drop the Runs and Maintenance tabs ([#75](https://github.com/CedarLoom/orca-cedarloom/issues/75))
+* read sessionProvider from the cedarloom CLI in place of runtime ([#70](https://github.com/CedarLoom/orca-cedarloom/issues/70))
+
+### Features
+
+* read sessionProvider from the cedarloom CLI in place of runtime ([#70](https://github.com/CedarLoom/orca-cedarloom/issues/70)) ([f4cfacc](https://github.com/CedarLoom/orca-cedarloom/commit/f4cfacc41c208f59fd40a9f313974f299c6bfe65))
+
+
+### Code Refactoring
+
+* back the Inbox with cedarloom todo and active jobs with cedarloom overview, drop the Runs and Maintenance tabs ([#75](https://github.com/CedarLoom/orca-cedarloom/issues/75)) ([c0cbdfa](https://github.com/CedarLoom/orca-cedarloom/commit/c0cbdfae8f1f85a1408f892246930e968fb4083f))
+
 ## [0.5.0](https://github.com/CedarLoom/orca-cedarloom/compare/v0.4.0...v0.5.0) (2026-12-11)
 
 
