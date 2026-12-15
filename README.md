@@ -48,6 +48,7 @@ The plugin refreshes when Orca starts, when you open the panel, when you press R
 | Update CedarLoom | Update the command line with `cedarloom update` to list `todo` steps. |
 | Inbox may be short | `cedarloom todo` could not read every step. Run `cedarloom todo` in a terminal to see why. |
 | Watcher not running | Start it with `cedarloom start` in a terminal. |
+| cedarloom `<command>` failed | Run that command (for example `cedarloom todo` or `cedarloom overview`) in a terminal to see why it failed, then press Refresh. |
 
 ## What the plugin runs
 

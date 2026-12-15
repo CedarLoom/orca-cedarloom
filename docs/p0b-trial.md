@@ -6,7 +6,7 @@ Results of the runtime trial for the plugin's later work (#1 to #4), run with a 
 
 - Orca 1.4.283 (`orca --version`), desktop app on macOS (arm64); the typings name host methods up to host API 1.10.
 - Scratch plugin `local.p0b-scratch`, loaded with `orca plugin dev load --approve` and unloaded after the trial. Capabilities: `storage:own`, `workspace:read`, `agent:read`, `agent:launch`, `terminal:send`, `terminal:read`, `workspace:write`; event `agent.status.changed`.
-- `agent:launch`, `terminal:read` and `workspace:write` need `engines.orca` `>=1.4.248`: `orca plugin validate` refuses the manifest with `>=1.4.246`, the value this repository's manifest has today.
+- `agent:launch`, `terminal:read` and `workspace:write` need `engines.orca` `>=1.4.248`: `orca plugin validate` refused `>=1.4.246`, which the manifest used during the trial (now `>=1.4.248`).
 - The worker handlers were called with `orca plugin dev request`; the panel was captured with `orca plugin shot`.
 
 ## Results
