@@ -1,11 +1,12 @@
 // The plugin's worker. With a status bar item, Orca keeps it running while the plugin is enabled:
 // it refreshes on start, every 5 minutes and when a panel asks. `cedarloom` runs read-only
-// (`todo`, `overview`, `queue`, `tasks`); Orca's `workspace.list`, `terminal.list` and
-// `terminal.focus` match a job's worktree to its Orca workspace and focus its first terminal.
+// (`todo`, `overview`, `queue`, `tasks`) plus the one confirmed write (`answer`); Orca's
+// `workspace.list`, `terminal.list` and `terminal.focus` match a job's worktree to its Orca
+// workspace and focus its first terminal.
 import type { OrcaWorkerApi } from 'orca/worker'
 import { runCedarloom, type CedarloomRunner } from './cedarloom-runner'
-import { emptySnapshot, inboxOf, type Snapshot } from './protocol'
-import { readSnapshot, readWork, type WorkspaceEntry, type WorkspaceLister } from './work'
+import { emptySnapshot, inboxOf, type AnswerOutcome, type Snapshot } from './protocol'
+import { answerQuestion, parseAnswerInput, readSnapshot, readWork, type WorkspaceEntry, type WorkspaceLister } from './work'
 
 export const REFRESH_EVERY_MS = 5 * 60 * 1000
 /** The storage key the panel's tab atom lives under (persist: 'storage'). */
@@ -20,6 +21,7 @@ export type WorkerDeps = {
 }
 
 let stopTimer: (() => void) | null = null
+const activeAborts = new Set<AbortController>()
 
 function statusTooltip(snapshot: Snapshot, partial: boolean): string {
   if (snapshot.status === 'not-loaded') return 'CedarLoom: loading'
@@ -83,31 +85,82 @@ function validWorkspaceId(input: unknown): string | null {
   return typeof workspaceId === 'string' && workspaceId !== '' ? workspaceId : null
 }
 
-type Refresher = { latest: () => Snapshot; refresh: () => Promise<Snapshot> }
+type Refresher = { latest: () => Snapshot; refresh: () => Promise<Snapshot>; refreshFresh: () => Promise<Snapshot> }
 
-/** At most one refresh runs: a caller during one gets that one's result. */
-function createRefresher(orca: OrcaWorkerApi, deps: WorkerDeps, workspaces: WorkspaceLister): Refresher {
+/** At most one refresh runs: a caller during one gets that one's result. `refreshFresh` runs a
+ *  brand-new read after any active one settles, so post-write state is never masked by a stale poll. */
+function createRefresher(orca: OrcaWorkerApi, deps: WorkerDeps, workspaces: WorkspaceLister, signal: AbortSignal): Refresher {
   let latest = emptySnapshot()
   let running: Promise<Snapshot> | null = null
   const once = async (): Promise<Snapshot> => {
     try {
-      // Nothing cancels a refresh; runCedarloom still stops `cedarloom` after its timeout.
-      latest = await readSnapshot(deps.cedarloom, deps.now, new AbortController().signal, workspaces)
+      latest = await readSnapshot(deps.cedarloom, deps.now, signal, workspaces)
     } finally {
       running = null
     }
-    orca.panels.post('cedarloom.updated', latest)
-    await showCount(orca, latest)
+    if (!signal.aborted) {
+      orca.panels.post('cedarloom.updated', latest)
+      await showCount(orca, latest)
+    }
     return latest
   }
-  return { latest: () => latest, refresh: () => (running ??= once()) }
+  const refresh = (): Promise<Snapshot> => (running ??= once())
+  const refreshFresh = async (): Promise<Snapshot> => {
+    if (running !== null) await running.catch(() => undefined)
+    return signal.aborted ? latest : refresh()
+  }
+  return { latest: () => latest, refresh, refreshFresh }
+}
+
+function createAnswerRunner(
+  deps: WorkerDeps,
+  refresher: Refresher,
+  signal: AbortSignal,
+  onError: (error: unknown) => void
+): (input: unknown) => Promise<AnswerOutcome> {
+  const inFlight = new Set<string>()
+  return async (input) => {
+    const parsed = parseAnswerInput(input)
+    if (parsed === null) {
+      return { ok: false, target: '', letter: 'A', code: 'invalid-input', exitStatus: null, message: 'Invalid answer target or option letter.' }
+    }
+    const key = parsed.target.toLowerCase()
+    if (inFlight.has(key)) {
+      return { ok: false, target: parsed.target, letter: parsed.letter, code: 'in-flight', exitStatus: null, message: `An answer for ${parsed.target} is already running.` }
+    }
+    inFlight.add(key)
+    let outcome: AnswerOutcome
+    try {
+      outcome = await answerQuestion(deps.cedarloom, parsed, signal)
+    } catch (error: unknown) {
+      inFlight.delete(key)
+      throw error
+    }
+    const mayHavePosted = outcome.ok || outcome.code === 'timeout' || outcome.code === 'too_large' || outcome.code === 'failed'
+    if (!mayHavePosted) {
+      inFlight.delete(key)
+      return outcome
+    }
+    // Keep the target locked until a fresh post-answer snapshot lands; return the answer outcome
+    // immediately so a slow refresh cannot time out the panel request after the write may have landed.
+    void refresher
+      .refreshFresh()
+      .catch(onError)
+      .finally(() => {
+        inFlight.delete(key)
+      })
+    return outcome
+  }
 }
 
 export function start(orca: OrcaWorkerApi, deps: WorkerDeps): void {
   const onError = (error: unknown): void => orca.log(`refresh failed: ${String(error)}`)
+  const controller = new AbortController()
+  activeAborts.add(controller)
   const workspaces: WorkspaceLister = (signal) => listWorkspaces(orca, signal)
   const focusFirstTerminal = createTerminalFocuser(orca)
-  const refresher = createRefresher(orca, deps, workspaces)
+  const refresher = createRefresher(orca, deps, workspaces, controller.signal)
+  const runAnswer = createAnswerRunner(deps, refresher, controller.signal, onError)
   const background = (): void => {
     refresher.refresh().catch(onError)
   }
@@ -118,6 +171,7 @@ export function start(orca: OrcaWorkerApi, deps: WorkerDeps): void {
     const workspaceId = validWorkspaceId(input)
     return workspaceId === null ? { focused: false } : focusFirstTerminal(workspaceId, signal)
   })
+  orca.panels.handle('cedarloom.answer', (input) => runAnswer(input))
   orca.commands.register('cedarloom.showInbox', async () => {
     await orca.storage.set(TAB_KEY, 'inbox')
     const latest = refresher.latest()
@@ -144,4 +198,6 @@ export default function activate(orca: OrcaWorkerApi): void {
 export function deactivate(): void {
   stopTimer?.()
   stopTimer = null
+  for (const controller of activeAborts) controller.abort()
+  activeAborts.clear()
 }

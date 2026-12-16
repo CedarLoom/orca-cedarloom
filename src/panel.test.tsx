@@ -270,3 +270,167 @@ void test('a superseded focus request returning focused: false does not open Git
   assert.deepEqual([view.errors, view.refusals], [[], []])
   await view.unmount()
 })
+
+const TWO_OPTIONED_STEPS = [
+  {
+    kind: 'owner-issue',
+    target: 'example-org/compass#9',
+    reason: 'Choose cache directory',
+    command: null,
+    questionId: 'IC_1',
+    options: [
+      { letter: 'A' as const, label: 'Use XDG cache', recommended: true },
+      { letter: 'B' as const, label: 'Keep project folder', recommended: false }
+    ]
+  },
+  {
+    kind: 'owner-issue',
+    target: 'example-org/harbor#11',
+    reason: 'Other question',
+    command: null,
+    options: [
+      { letter: 'A' as const, label: 'Yes', recommended: true },
+      { letter: 'B' as const, label: 'No', recommended: false }
+    ]
+  }
+]
+
+void test('an Inbox question with lettered options asks to confirm before answering and keeps success feedback after row removal', async () => {
+  const answered: { target: string; letter: string; questionId?: string }[] = []
+  const answerCall = deferred<{ ok: true; target: string; letter: 'B'; summary: string }>()
+  const snapshot = state({ todo: TWO_OPTIONED_STEPS })
+  const host = mockHost({
+    requests: {
+      'cedarloom.snapshot': snapshot,
+      'cedarloom.refresh': snapshot,
+      'cedarloom.answer': (input) => {
+        answered.push(input)
+        answerCall.markStarted()
+        return answerCall.promise
+      }
+    },
+    storage: { tab: 'inbox' }
+  })
+  const view = await mount(panel, { host })
+  const firstRow = view.find({ type: 'ListItem', label: 'Choose cache directory' })
+  assert.notEqual(firstRow, null)
+  assert.equal(firstRow?.props['onPress'], undefined)
+  await view.press({ type: 'Button', text: 'B: Keep project folder' })
+  assert.deepEqual(answered, [])
+  await view.press({ type: 'Button', text: 'Cancel' })
+  assert.equal(view.find({ type: 'Button', text: 'Confirm' }), null)
+  await view.press({ type: 'Button', text: 'B: Keep project folder' })
+  const submitting = view.press({ type: 'Button', text: 'Confirm' })
+  await answerCall.started
+  await flush()
+  assert.equal(view.find({ type: 'Spinner', label: 'Posting answer' })?.type, 'Spinner')
+  assert.equal(view.find({ type: 'Button', text: 'A: Yes (Recommended)' })?.disabled, true)
+  answerCall.resolve({ ok: true, target: 'example-org/compass#9', letter: 'B', summary: 'example-org/compass#9: answered B (Keep project folder)' })
+  await submitting
+  await view.post('cedarloom.updated', state({ todo: TWO_OPTIONED_STEPS.slice(1) }))
+  assert.deepEqual(answered, [{ target: 'example-org/compass#9', letter: 'B', questionId: 'IC_1' }])
+  assert.equal(view.find({ type: 'Callout' })?.props['tone'], 'success')
+  assert.equal(view.find({ type: 'ListItem', label: 'Choose cache directory' }), null)
+  await view.press({ type: 'IconButton', label: 'Open on GitHub' })
+  assert.deepEqual(view.host.callsOf('shell.openExternal'), [{ url: 'https://github.com/example-org/harbor/issues/11' }])
+  assert.deepEqual([view.errors, view.refusals], [[], []])
+  await view.unmount()
+})
+
+const UPDATED_QUESTION_STEP = {
+  kind: 'owner-issue',
+  target: 'example-org/compass#9',
+  reason: 'Reset database?',
+  command: null,
+  questionId: 'IC_2',
+  options: [
+    { letter: 'A' as const, label: 'Delete staging DB', recommended: false },
+    { letter: 'B' as const, label: 'Keep DB', recommended: true }
+  ]
+}
+
+void test('a refreshed question clears a stale pending confirmation so the owner cannot confirm outdated option text', async () => {
+  const answered: unknown[] = []
+  const initial = state({ todo: TWO_OPTIONED_STEPS.slice(0, 1) })
+  const host = mockHost({
+    requests: {
+      'cedarloom.snapshot': initial,
+      'cedarloom.refresh': initial,
+      'cedarloom.answer': (input) => {
+        answered.push(input)
+        return { ok: true, target: input.target, letter: input.letter, summary: 'ok' }
+      }
+    },
+    storage: { tab: 'inbox' }
+  })
+  const view = await mount(panel, { host })
+  await view.press({ type: 'Button', text: 'A: Use XDG cache (Recommended)' })
+  assert.notEqual(view.find({ type: 'Button', text: 'Confirm' }), null)
+  await view.post('cedarloom.updated', state({ todo: [UPDATED_QUESTION_STEP] }))
+  await flush()
+  assert.equal(view.find({ type: 'Button', text: 'Confirm' }), null)
+  // Also clears when there is no questionId and only the question text changes while option labels match.
+  const noIdStep = { kind: 'owner-issue', target: 'example-org/compass#9', reason: 'Retry the job?', command: null, options: [{ letter: 'A' as const, label: 'Yes', recommended: true }, { letter: 'B' as const, label: 'No', recommended: false }] }
+  await view.post('cedarloom.updated', state({ todo: [noIdStep] }))
+  await view.press({ type: 'Button', text: 'A: Yes (Recommended)' })
+  assert.notEqual(view.find({ type: 'Button', text: 'Confirm' }), null)
+  await view.post('cedarloom.updated', state({ todo: [{ ...noIdStep, reason: 'Delete staging DB?' }] }))
+  assert.equal(view.find({ type: 'Button', text: 'Confirm' }), null)
+  assert.deepEqual(answered, [])
+  await view.unmount()
+})
+
+const HOSTILE_LABEL = '**bold** [click](https://example.invalid) `rm -rf ~`'
+const HOSTILE_STEP = {
+  kind: 'needs-human',
+  target: 'example-org/lantern#42',
+  reason: HOSTILE,
+  command: null,
+  options: [
+    { letter: 'A' as const, label: HOSTILE_LABEL, recommended: false },
+    { letter: 'B' as const, label: 'Skip', recommended: true }
+  ]
+}
+
+void test('a refused or host-failed answer shows plain text without Markdown and unmount ignores stale settlement', async () => {
+  const firstCall = deferred<{ ok: false; target: string; letter: 'A'; code: 'refused'; exitStatus: 1; message: string }>()
+  let callCount = 0
+  const snapshot = state({ todo: [HOSTILE_STEP] })
+  const host = mockHost({
+    requests: {
+      'cedarloom.snapshot': snapshot,
+      'cedarloom.refresh': snapshot,
+      'cedarloom.answer': () => {
+        callCount += 1
+        if (callCount === 1) {
+          firstCall.markStarted()
+          return firstCall.promise
+        }
+        throw hostError('timeout', 'Error: at worker.ts:99:1')
+      }
+    },
+    storage: { tab: 'inbox' }
+  })
+  const firstView = await mount(panel, { host })
+  await firstView.press({ type: 'Button', text: `A: ${HOSTILE_LABEL}` })
+  const pendingFirst = firstView.press({ type: 'Button', text: 'Confirm' })
+  await firstCall.started
+  const unmounting = firstView.unmount()
+  firstCall.resolve({ ok: false, target: 'example-org/lantern#42', letter: 'A', code: 'refused', exitStatus: 1, message: HOSTILE })
+  await Promise.all([unmounting, pendingFirst])
+
+  const secondView = await mount(panel, { host })
+  await flush()
+  assert.equal(secondView.find({ type: 'Callout' }), null)
+
+  await secondView.press({ type: 'Button', text: `A: ${HOSTILE_LABEL}` })
+  await secondView.press({ type: 'Button', text: 'Confirm' })
+  const callout = secondView.find({ type: 'Callout' })
+  assert.equal(callout?.props['tone'], 'warning')
+  assert.match(callout?.text ?? '', /timeout/)
+  assert.match(callout?.text ?? '', /Check GitHub before retrying/)
+  assert.equal(/worker\.ts/.test(callout?.text ?? ''), false)
+  assert.deepEqual([secondView.findAll({ type: 'Markdown' }).length, secondView.findAll({ type: 'Link' }).length], [0, 0])
+  assert.deepEqual([secondView.errors, secondView.refusals], [[], []])
+  await secondView.unmount()
+})

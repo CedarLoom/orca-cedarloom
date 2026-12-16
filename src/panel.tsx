@@ -18,7 +18,7 @@ import {
   type PanelContext
 } from 'orca'
 import { errorCode } from './host-errors'
-import { InboxTab } from './inbox-tab'
+import { InboxTab, reconcileInboxAnswerState, resetInboxAnswerState } from './inbox-tab'
 import { emptySnapshot, inboxOf, type Snapshot } from './protocol'
 import { isWorkLoading, loadWork, WorkTab } from './work-tab'
 
@@ -41,7 +41,9 @@ async function refreshNow(): Promise<void> {
   if (read(refreshing)) return
   set(refreshing, true)
   try {
-    set(snapshot, await plugin.request('cedarloom.refresh', undefined, { timeoutMs: 120_000 }))
+    const next = await plugin.request('cedarloom.refresh', undefined, { timeoutMs: 120_000 })
+    set(snapshot, next)
+    reconcileInboxAnswerState(next)
     set(requestError, null)
   } catch (error: unknown) {
     set(requestError, errorCode(error))
@@ -51,16 +53,22 @@ async function refreshNow(): Promise<void> {
 }
 
 export function setup(ctx: PanelContext): void {
+  resetInboxAnswerState()
   ctx.subscriptions.push(
+    { dispose: resetInboxAnswerState },
     plugin.on('cedarloom.updated', (next) => {
       set(snapshot, next)
+      reconcileInboxAnswerState(next)
       set(requestError, null)
     })
   )
   // The last snapshot shows at once; the refresh below replaces it.
   void plugin.request('cedarloom.snapshot').then(
     (last) => {
-      if (read(snapshot).refreshedAt === null) set(snapshot, last)
+      if (read(snapshot).refreshedAt === null) {
+        set(snapshot, last)
+        reconcileInboxAnswerState(last)
+      }
     },
     (error: unknown) => set(requestError, errorCode(error))
   )

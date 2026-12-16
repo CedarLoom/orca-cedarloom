@@ -10,12 +10,43 @@ export type WorkFailure = {
   exitStatus: number | null
 }
 
-/** One owner step from `cedarloom todo --json`. `target` and `reason` are untrusted text. */
+/** Allowed option letters for `cedarloom answer <owner/repo#n> <letter>`. */
+export type AnswerLetter = 'A' | 'B' | 'C' | 'D'
+
+/** One lettered option on an Inbox question step. `label` is untrusted text. */
+export type QuestionOption = {
+  letter: AnswerLetter
+  label: string
+  recommended: boolean
+}
+
+/** Request payload to answer an owner question through `cedarloom answer`. */
+export type AnswerRequest = {
+  target: string
+  letter: AnswerLetter
+  questionId?: string
+}
+
+/** Result of running `cedarloom answer <owner/repo#n> <letter>`. */
+export type AnswerOutcome =
+  | { ok: true; target: string; letter: AnswerLetter; summary: string }
+  | {
+      ok: false
+      target: string
+      letter: AnswerLetter
+      code: CommandFailure | 'invalid-input' | 'refused' | 'in-flight'
+      exitStatus: number | null
+      message: string
+    }
+
+/** One owner step from `cedarloom todo --json`. `target`, `reason` and option labels are untrusted text. */
 export type TodoStep = {
   kind: string
   target: string
   reason: string
   command: string[] | null
+  options?: QuestionOption[]
+  questionId?: string
 }
 
 /** A job the local watcher runs (`cedarloom overview --json`, `inProgress`): its issues or pull
@@ -107,6 +138,8 @@ declare module 'orca' {
     'cedarloom.refresh': { output: Snapshot }
     /** Focuses the first terminal of an Orca workspace matched to a running job. */
     'cedarloom.focusTerminal': { input: { workspaceId: string }; output: { focused: boolean } }
+    /** Runs `cedarloom answer <owner/repo#n> <letter>` with a fixed argument array. */
+    'cedarloom.answer': { input: AnswerRequest; output: AnswerOutcome }
   }
   interface PluginPanelEvents {
     /** Posted to every open panel after each refresh. */
