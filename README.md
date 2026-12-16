@@ -2,7 +2,7 @@
 
 This plugin puts two things in one panel of [Orca](https://github.com/stablyai/orca), an app for running coding agents: the open owner steps and jobs waiting for you, and what the CedarLoom watcher on this machine runs and waits for. It is for people who use Orca and let [CedarLoom](https://github.com/CedarLoom/cedarloom) agents work on their GitHub repositories.
 
-This plugin reads through the CedarLoom command line (`cedarloom`) and focuses a matched Orca workspace's terminal when you press a job row. It never writes to GitHub and changes nothing of the watcher: to reorder its queue, use `cedarloom queue move`.
+This plugin reads through the CedarLoom command line (`cedarloom`), focuses a matched Orca workspace's terminal when you press a job row, and lets you confirm and post a lettered answer to an Inbox question through `cedarloom answer`. It makes no other write to GitHub and changes nothing of the watcher: to reorder its queue, use `cedarloom queue move`.
 
 ## Install
 
@@ -27,7 +27,7 @@ Then:
 
 The CedarLoom panel in Orca's right sidebar fills in, and a bell with a number appears in the status bar at the bottom of Orca.
 
-- **Inbox tab**: every open step from `cedarloom todo --json` (`gh-login`, `plugin-update`, `watcher`, `merge`, `needs-owner`, `owner-issue` and any later kinds) and every active job from `cedarloom overview --json --since 1m` whose status is `needs-you`. A job row whose `worktree` matches a local Orca workspace focuses that workspace's first terminal; other items tied to a repository and number open on GitHub.
+- **Inbox tab**: every open step from `cedarloom todo --json` (`gh-login`, `plugin-update`, `watcher`, `merge`, `needs-owner`, `needs-human`, `owner-issue` and any later kinds) and every active job from `cedarloom overview --json --since 1m` whose status is `needs-you`. A step whose question has lettered options (`A` to `D`) shows them as buttons; clicking one asks to confirm before the worker runs `cedarloom answer <owner/repo#n> <letter>` and shows the result. A job row whose `worktree` matches a local Orca workspace focuses that workspace's first terminal; other items tied to a repository and number open on GitHub.
 - **Work tab**, from the CedarLoom command line:
   - **In progress**: the watcher's jobs, each with its repository, issues or pull requests, session provider, status badge when waiting for you, and start time;
   - **Held**: what the watcher holds back, with its reason and since when;
@@ -52,7 +52,7 @@ The plugin refreshes when Orca starts, when you open the panel, when you press R
 
 ## What the plugin runs
 
-All commands run `cedarloom` directly in your home folder (never through a shell), stopped after 55 seconds or 16 MiB of output on stdout. All only read.
+All commands run `cedarloom` directly in your home folder (never through a shell), stopped after 55 seconds or 16 MiB of output on stdout. Only `cedarloom answer` writes, and only after you confirm a button click in the Inbox.
 
 On each refresh:
 
@@ -68,6 +68,12 @@ When the Work tab opens and when you press Refresh on it:
 | `cedarloom overview --json --since 1m` | the watcher's state, its jobs and what it holds |
 | `cedarloom queue --json` | the start order and the queued issues the last poll did not reach |
 | `cedarloom tasks --json --since 30d` | the last ten tasks that finished in the last 30 days, with their scores |
+
+When you confirm a lettered option on an Inbox question:
+
+| Command | Does |
+| --- | --- |
+| `cedarloom answer <owner/repo#n> <letter> [--question <id>]` | checks the newest question again and posts your chosen option as you |
 
 ## Development
 

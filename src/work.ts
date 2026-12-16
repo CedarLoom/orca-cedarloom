@@ -1,10 +1,14 @@
 // Reads the local watcher and inbox: `cedarloom todo --json` and `cedarloom overview --json --since 1m`
 // on each refresh, and `cedarloom overview --json --since 1m`, `cedarloom queue --json` and
-// `cedarloom tasks --json --since 30d` for the Work tab. Fixed argument arrays run through
-// runCedarloom (src/cedarloom-runner.ts) on stdout alone. All only read; the JSON is checked field by field.
+// `cedarloom tasks --json --since 30d` for the Work tab. Also runs the one write command,
+// `cedarloom answer <owner/repo#n> <letter>`, with a checked fixed argument array.
+// Fixed argument arrays run through runCedarloom (src/cedarloom-runner.ts), never through a shell.
 import { isAbsolute, resolve } from 'node:path'
+import { stripVTControlCharacters } from 'node:util'
 import type { CedarloomRunner, CommandResult } from './cedarloom-runner'
-import type { Snapshot, TodoStep, Work, WorkFailure, WorkHold, WorkJob, WorkStart, WorkTask } from './protocol'
+import type { AnswerLetter, AnswerOutcome, Snapshot, TodoStep, Work, WorkFailure, WorkHold, WorkJob, WorkStart, WorkTask } from './protocol'
+import { isAnswerLetter, isSafeQuestionId, parseStepQuestion } from './question-options'
+import { canonicalRepoRef } from './repo-ref'
 
 /** A workspace row from Orca's `workspace.list`, narrowed to what path matching reads. */
 export type WorkspaceEntry = { id: string; path: string; hostId: string | null }
@@ -39,11 +43,23 @@ function listOf<T>(value: unknown, row: (item: unknown) => T | null): T[] | null
   return rows.length === value.length ? rows : null
 }
 
+function optionalCommand(value: unknown): string[] | null | undefined {
+  if (value === undefined) return null
+  return Array.isArray(value) && value.every(isText) ? value : undefined
+}
+
 function todoStep(item: unknown): TodoStep | null {
   if (!isObject(item) || !isText(item['kind']) || item['kind'] === '' || !isText(item['target']) || !isText(item['reason'])) return null
-  const rawCommand = item['command']
-  if (rawCommand !== undefined && (!Array.isArray(rawCommand) || !rawCommand.every(isText))) return null
-  return { kind: item['kind'], target: item['target'], reason: item['reason'], command: rawCommand ?? null }
+  const command = optionalCommand(item['command'])
+  if (command === undefined) return null
+  const question = parseStepQuestion(item, item['reason'])
+  if (question === undefined) return null
+  const step: TodoStep = { kind: item['kind'], target: item['target'], reason: item['reason'], command }
+  if (question !== null) {
+    step.options = question.options
+    if (question.questionId !== undefined) step.questionId = question.questionId
+  }
+  return step
 }
 
 /** Optional string field: null when absent, null or empty; undefined when malformed. */
@@ -199,4 +215,78 @@ export async function readWork(run: CedarloomRunner, signal: AbortSignal, listWo
   if (order === null) return failed({ command: 'queue', code: queue.failure ?? 'bad_output', exitStatus: queue.exitStatus })
   const jobs = await attachWorkspaces(work.jobs, listWorkspaces, signal)
   return { failure: null, watcherRunning: work.watcherRunning, jobs, held: work.held, ...order, finished: readTasks(tasks) }
+}
+
+const MAX_MESSAGE_LENGTH = 240
+const CONTROL_CHARS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
+const SENSITIVE_LINE = /\bfile:\/\/|\bat\s+(?:async\s+)?(?:\S+\s+)?\(?[^()\s]+:\d+|\b(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|Bearer\s+\S+)|(?:^|[\s'"([=,])(?:\/[A-Za-z0-9._-]+\/|[A-Za-z]:\\)/i
+
+function firstSafeLine(text: string | undefined): string {
+  if (text === undefined) return ''
+  for (const rawLine of stripVTControlCharacters(text).replace(/\r\n?/g, '\n').split('\n')) {
+    const clean = rawLine.replace(CONTROL_CHARS, ' ').trim()
+    if (clean === '') continue
+    return SENSITIVE_LINE.test(clean) ? '' : clean.slice(0, MAX_MESSAGE_LENGTH)
+  }
+  return ''
+}
+
+export type ParsedAnswerInput = {
+  target: string
+  letter: AnswerLetter
+  questionId?: string
+}
+
+export function parseAnswerInput(input: unknown): ParsedAnswerInput | null {
+  if (!isObject(input) || !isText(input['target']) || !isAnswerLetter(input['letter'])) return null
+  const target = canonicalRepoRef(input['target'])
+  if (target === null) return null
+  const rawQuestionId = input['questionId']
+  if (rawQuestionId !== undefined) {
+    if (!isSafeQuestionId(rawQuestionId)) return null
+    return { target, letter: input['letter'], questionId: rawQuestionId }
+  }
+  return { target, letter: input['letter'] }
+}
+
+/** Fixed argument array for `cedarloom answer <owner/repo#n> <letter> [--question <id>]`. */
+export function answerArgs(parsed: ParsedAnswerInput): readonly string[] {
+  if (parsed.questionId !== undefined) {
+    return ['answer', parsed.target, parsed.letter, '--question', parsed.questionId]
+  }
+  return ['answer', parsed.target, parsed.letter]
+}
+
+function answerFailureMessage(result: CommandResult): { code: Extract<AnswerOutcome, { ok: false }>['code']; message: string } {
+  if (result.failure === 'cedarloom-missing') {
+    return { code: 'cedarloom-missing', message: 'The CedarLoom command line was not found.' }
+  }
+  if (result.failure === 'timeout') {
+    return { code: 'timeout', message: 'cedarloom answer timed out.' }
+  }
+  if (result.failure === 'too_large') {
+    return { code: 'too_large', message: 'cedarloom answer output was too large.' }
+  }
+  if (result.exitStatus === null) {
+    return { code: 'failed', message: 'cedarloom answer did not complete.' }
+  }
+  if (result.exitStatus === 2) {
+    return { code: 'too_old', message: 'Update the CedarLoom command line with cedarloom update to answer questions.' }
+  }
+  const detail = firstSafeLine(result.stderr) || firstSafeLine(result.output)
+  return { code: 'refused', message: detail || 'cedarloom answer could not post the answer.' }
+}
+
+export async function answerQuestion(run: CedarloomRunner, input: unknown, signal: AbortSignal): Promise<AnswerOutcome> {
+  const parsed = parseAnswerInput(input)
+  if (parsed === null) {
+    return { ok: false, target: '', letter: 'A', code: 'invalid-input', exitStatus: null, message: 'Invalid answer target or option letter.' }
+  }
+  const result = await run(answerArgs(parsed), signal)
+  if (result.failure === null && result.exitStatus === 0) {
+    const summary = firstSafeLine(result.output) || `Answered ${parsed.letter} on ${parsed.target}.`
+    return { ok: true, target: parsed.target, letter: parsed.letter, summary }
+  }
+  const { code, message } = answerFailureMessage(result)
+  return { ok: false, target: parsed.target, letter: parsed.letter, code, exitStatus: result.exitStatus, message }
 }

@@ -4,6 +4,7 @@ import { assert, hostError, mockHost, mountWorker, test } from 'orca/testing'
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { CedarloomRunner, CommandResult } from './cedarloom-runner'
 import { start } from './worker'
+import { parseAnswerInput } from './work'
 
 const NOW = Date.parse('2026-06-01T12:00:00Z')
 
@@ -361,5 +362,249 @@ void test('workspace.list failure leaves jobs readable with null workspaceId', a
   const snapshot = await worker.request('cedarloom.refresh')
   assert.equal(snapshot.status, 'ok')
   assert.deepEqual(Array.isArray(snapshot.jobs) ? snapshot.jobs.map((j) => j.workspaceId) : null, [null, null])
+  await worker.deactivate()
+})
+
+const flushWorker = (): Promise<void> => new Promise((r) => setImmediate(r))
+
+const OPTIONED_TODO = JSON.stringify({
+  steps: [
+    {
+      kind: 'owner-issue',
+      target: 'example-org/compass#9',
+      reason: 'Choose cache path',
+      question: {
+        id: 'IC_kwDO123',
+        options: { A: { label: 'Use XDG cache', recommended: true }, B: { label: 'Keep local folder' } }
+      }
+    },
+    {
+      kind: 'owner-issue',
+      target: 'example-org/compass#10',
+      reason: 'Pick format',
+      questionId: '2026-06-01T12:00:00Z',
+      options: [
+        { letter: 'A', label: 'JSON' },
+        { letter: 'B', label: 'YAML', recommended: true }
+      ]
+    },
+    {
+      kind: 'needs-human',
+      target: 'example-org/lantern#42',
+      questionId: 'IC_kwDO456',
+      reason: '```md\n- **A:** Ignored inside fence\n- **B:** Also ignored\n```\n`inline ```code``` ok`\nPick strategy\n\n- **A:** Retry once\n- **B:** Stop early (Recommended)   \n\n**Recommended (B):** Faster feedback'
+    }
+  ]
+})
+
+void test('todo steps parse structured question, options array, option map, and formatted reason options', async () => {
+  const { worker } = await mountWith({ todo: ok(OPTIONED_TODO), overview: ok(OVERVIEW) })
+  const snapshot = await worker.request('cedarloom.refresh')
+  assert.deepEqual(snapshot.todo, [
+    {
+      kind: 'owner-issue',
+      target: 'example-org/compass#9',
+      reason: 'Choose cache path',
+      command: null,
+      options: [
+        { letter: 'A', label: 'Use XDG cache', recommended: true },
+        { letter: 'B', label: 'Keep local folder', recommended: false }
+      ],
+      questionId: 'IC_kwDO123'
+    },
+    {
+      kind: 'owner-issue',
+      target: 'example-org/compass#10',
+      reason: 'Pick format',
+      command: null,
+      options: [
+        { letter: 'A', label: 'JSON', recommended: false },
+        { letter: 'B', label: 'YAML', recommended: true }
+      ],
+      questionId: '2026-06-01T12:00:00Z'
+    },
+    {
+      kind: 'needs-human',
+      target: 'example-org/lantern#42',
+      reason: '```md\n- **A:** Ignored inside fence\n- **B:** Also ignored\n```\n`inline ```code``` ok`\nPick strategy\n\n- **A:** Retry once\n- **B:** Stop early (Recommended)   \n\n**Recommended (B):** Faster feedback',
+      command: null,
+      options: [
+        { letter: 'A', label: 'Retry once', recommended: false },
+        { letter: 'B', label: 'Stop early', recommended: true }
+      ],
+      questionId: 'IC_kwDO456'
+    }
+  ])
+  await worker.deactivate()
+})
+
+void test('unsafe untrusted option content degrades to a plain row while schema violations return bad_output', async () => {
+  const unsafeContent = JSON.stringify({
+    steps: [
+      {
+        kind: 'owner-issue',
+        target: 'example-org/compass#9',
+        reason: 'Choose cache path',
+        options: [{ letter: 'A', label: 'latency < 50ms' }, { letter: 'B', label: 'Skip' }]
+      },
+      {
+        kind: 'owner-issue',
+        target: 'example-org/compass#10',
+        reason: '- **A:** One\n- **B:** Two\n- **C:** Three\n- **D:** Four\n- **E:** Five'
+      }
+    ]
+  })
+  const { worker: safeWorker } = await mountWith({ todo: ok(unsafeContent), overview: ok(OVERVIEW) })
+  const safeSnap = await safeWorker.request('cedarloom.refresh')
+  assert.deepEqual(safeSnap.todo, [
+    { kind: 'owner-issue', target: 'example-org/compass#9', reason: 'Choose cache path', command: null },
+    { kind: 'owner-issue', target: 'example-org/compass#10', reason: '- **A:** One\n- **B:** Two\n- **C:** Three\n- **D:** Four\n- **E:** Five', command: null }
+  ])
+  await safeWorker.deactivate()
+
+  const badSchema = JSON.stringify({
+    steps: [{ kind: 'owner-issue', target: 'example-org/compass#9', reason: 'x', question: 'not-an-object' }]
+  })
+  const { worker: badWorker } = await mountWith({ todo: ok(badSchema), overview: ok(OVERVIEW) })
+  const badSnap = await badWorker.request('cedarloom.refresh')
+  assert.deepEqual(badSnap.todo, { command: 'todo', code: 'bad_output', exitStatus: 0 })
+  await badWorker.deactivate()
+})
+
+void test('cedarloom.answer runs a fixed argument array with and without questionId and refreshes', async () => {
+  const { worker, seen } = await mountWith({
+    todo: ok(TODO),
+    overview: ok(OVERVIEW),
+    answer: ok('example-org/compass#9: answered B (Keep local folder) https://github.com/example-org/compass/issues/9#issuecomment-1\n')
+  })
+  await worker.request('cedarloom.refresh')
+  seen.length = 0
+  const withId = await worker.request('cedarloom.answer', { target: 'example-org/compass#9', letter: 'B', questionId: 'IC_kwDO123' })
+  assert.deepEqual(withId, {
+    ok: true,
+    target: 'example-org/compass#9',
+    letter: 'B',
+    summary: 'example-org/compass#9: answered B (Keep local folder) https://github.com/example-org/compass/issues/9#issuecomment-1'
+  })
+  await flushWorker()
+  assert.deepEqual(seen, [
+    ['answer', 'example-org/compass#9', 'B', '--question', 'IC_kwDO123'],
+    ['todo', '--json'],
+    ['overview', '--json', '--since', '1m']
+  ])
+  seen.length = 0
+  const withoutId = await worker.request('cedarloom.answer', { target: 'example-org/compass#9', letter: 'A' })
+  assert.equal(withoutId.ok, true)
+  await flushWorker()
+  assert.deepEqual(seen[0], ['answer', 'example-org/compass#9', 'A'])
+  await worker.deactivate()
+})
+
+void test('cedarloom.answer rejects invalid, flag-like, or traversal targets, bad letters, and unsafe question ids', async () => {
+  const { worker, seen } = await mountWith({ todo: ok(TODO), overview: ok(OVERVIEW), answer: ok('ok') })
+  await worker.request('cedarloom.refresh')
+  seen.length = 0
+  const results = await Promise.all([
+    worker.request('cedarloom.answer', { target: '--help', letter: 'A' }),
+    worker.request('cedarloom.answer', { target: '--help/repo#1', letter: 'A' }),
+    worker.request('cedarloom.answer', { target: '-q/repo#1', letter: 'A' }),
+    worker.request('cedarloom.answer', { target: 'owner/..#1', letter: 'A' }),
+    worker.request('cedarloom.answer', { target: 'example-org/compass#0', letter: 'A' }),
+    worker.request('cedarloom.answer', { target: 'example-org/compass#9; rm -rf ~', letter: 'A' }),
+    worker.request('cedarloom.answer', { target: 'example-org/compass#9', letter: 'A', questionId: '--force' }),
+    worker.request('cedarloom.answer', { target: 'example-org/compass#9', letter: 'A', questionId: 'a/../b' })
+  ])
+  for (const res of results) {
+    assert.equal(res.ok, false)
+    if (!res.ok) assert.equal(res.code, 'invalid-input')
+  }
+  assert.equal(parseAnswerInput({ target: 'example-org/compass#9', letter: 'E' }), null)
+  assert.equal(parseAnswerInput({ target: 'example-org/compass#9', letter: 'a' }), null)
+  assert.deepEqual(seen, [])
+  await worker.deactivate()
+})
+
+void test('cedarloom.answer classifies refusals, missing CLI, too_old, timeout, too_large, and null exitStatus and redacts sensitive stderr', async () => {
+  const cases: readonly [CommandResult, string, RegExp, boolean][] = [
+    [{ failure: 'failed', exitStatus: 1, output: '', stderr: '\u001b[31mexample-org/compass#9: not answered: a newer CedarLoom question exists\u001b[0m\n' }, 'refused', /newer CedarLoom question/, false],
+    [{ failure: 'failed', exitStatus: 1, output: '', stderr: 'Error: ghp_secretToken1234567890\n' }, 'refused', /^cedarloom answer could not post the answer\.$/, false],
+    [{ failure: 'failed', exitStatus: 1, output: '', stderr: 'file:///Users/dev/cedarloom/dist/cli.mjs:42\n' }, 'refused', /^cedarloom answer could not post the answer\.$/, false],
+    [{ failure: 'failed', exitStatus: 1, output: '', stderr: '    at runAnswer (/Users/dev/answer.js:42:10)\n' }, 'refused', /^cedarloom answer could not post the answer\.$/, false],
+    [{ failure: 'failed', exitStatus: 1, output: '', stderr: "Error: ENOENT: open '/Users/dev/.config/gh/hosts.yml'\n" }, 'refused', /^cedarloom answer could not post the answer\.$/, false],
+    [{ failure: 'cedarloom-missing', exitStatus: null, output: '' }, 'cedarloom-missing', /not found/, false],
+    [{ failure: 'failed', exitStatus: 2, output: '', stderr: 'unknown command: answer' }, 'too_old', /cedarloom update/, false],
+    [{ failure: 'timeout', exitStatus: null, output: '' }, 'timeout', /timed out/, true],
+    [{ failure: 'too_large', exitStatus: null, output: '' }, 'too_large', /too large/, true],
+    [{ failure: 'failed', exitStatus: null, output: '' }, 'failed', /did not complete/, true]
+  ]
+  const outcomes = await Promise.all(
+    cases.map(async ([answerResult, expectedCode, expectedPattern, refreshes]) => {
+      const { worker, seen } = await mountWith({ todo: ok(TODO), overview: ok(OVERVIEW), answer: answerResult })
+      await worker.request('cedarloom.refresh')
+      seen.length = 0
+      const outcome = await worker.request('cedarloom.answer', { target: 'example-org/compass#9', letter: 'A' })
+      await flushWorker()
+      await worker.deactivate()
+      return { outcome, seen, expectedCode, expectedPattern, refreshes }
+    })
+  )
+  for (const { outcome, seen, expectedCode, expectedPattern, refreshes } of outcomes) {
+    assert.equal(outcome.ok, false)
+    if (!outcome.ok) {
+      assert.equal(outcome.code, expectedCode)
+      assert.match(outcome.message, expectedPattern)
+      assert.equal(/ghp_|\/Users\/|\[31m/.test(outcome.message), false)
+    }
+    assert.deepEqual(seen[0], ['answer', 'example-org/compass#9', 'A'])
+    assert.equal(seen.length > 1, refreshes)
+  }
+})
+
+function gate<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((r) => {
+    resolve = r
+  })
+  return { promise, resolve }
+}
+
+void test('cedarloom.answer refuses a second concurrent submission for the same target and runs a fresh refresh after an in-flight poll', async () => {
+  const answerStarted = gate<void>()
+  const secondTodoDone = gate<void>()
+  const pendingAnswer = gate<CommandResult>()
+  const firstTodo = gate<CommandResult>()
+  let todoCalls = 0
+  const cedarloom: CedarloomRunner = async (args) => {
+    if (args[0] === 'answer') {
+      answerStarted.resolve()
+      return pendingAnswer.promise
+    }
+    if (args[0] === 'todo') {
+      todoCalls += 1
+      if (todoCalls === 2) return firstTodo.promise
+      if (todoCalls === 3) secondTodoDone.resolve()
+      return ok(TODO)
+    }
+    return ok(OVERVIEW)
+  }
+  const host = mockHost({ storage: { tab: 'inbox' }, results: { 'workspace.list': WORKSPACES } })
+  const worker = await mountWorker(
+    { default: (orca: OrcaWorkerApi) => start(orca, { cedarloom, now: () => NOW, every: () => () => undefined }) },
+    { host, commands: ['cedarloom.showInbox'] }
+  )
+  await worker.request('cedarloom.refresh')
+  const staleRefresh = worker.request('cedarloom.refresh')
+  const first = worker.request('cedarloom.answer', { target: 'example-org/compass#9', letter: 'A' })
+  await answerStarted.promise
+  const second = await worker.request('cedarloom.answer', { target: 'example-org/compass#9', letter: 'B' })
+  assert.equal(!second.ok && second.code, 'in-flight')
+  pendingAnswer.resolve(ok('example-org/compass#9: answered A (Use XDG cache)'))
+  assert.equal((await first).ok, true)
+  const duringRefresh = await worker.request('cedarloom.answer', { target: 'example-org/compass#9', letter: 'B' })
+  assert.equal(!duringRefresh.ok && duringRefresh.code, 'in-flight')
+  firstTodo.resolve(ok(TODO))
+  await staleRefresh
+  await secondTodoDone.promise
+  assert.equal(todoCalls, 3)
   await worker.deactivate()
 })
