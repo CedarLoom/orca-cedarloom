@@ -53,9 +53,8 @@ function todoStep(item: unknown): TodoStep | null {
   const command = optionalCommand(item['command'])
   if (command === undefined) return null
   const question = parseStepQuestion(item, item['reason'])
-  if (question === undefined) return null
   const step: TodoStep = { kind: item['kind'], target: item['target'], reason: item['reason'], command }
-  if (question !== null) {
+  if (question !== null && question !== undefined) {
     step.options = question.options
     if (question.questionId !== undefined) step.questionId = question.questionId
   }

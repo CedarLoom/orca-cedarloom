@@ -438,7 +438,7 @@ void test('todo steps parse structured question, options array, option map, and 
   await worker.deactivate()
 })
 
-void test('unsafe untrusted option content degrades to a plain row while schema violations return bad_output', async () => {
+void test('unsafe or incompatible optional question metadata degrades to a plain row without dropping other steps', async () => {
   const unsafeContent = JSON.stringify({
     steps: [
       {
@@ -451,6 +451,11 @@ void test('unsafe untrusted option content degrades to a plain row while schema 
         kind: 'owner-issue',
         target: 'example-org/compass#10',
         reason: '- **A:** One\n- **B:** Two\n- **C:** Three\n- **D:** Four\n- **E:** Five'
+      },
+      {
+        kind: 'owner-issue',
+        target: 'example-org/compass#11',
+        reason: '- **A:** One\n- **B:** Two\n- **C:** '
       }
     ]
   })
@@ -458,16 +463,23 @@ void test('unsafe untrusted option content degrades to a plain row while schema 
   const safeSnap = await safeWorker.request('cedarloom.refresh')
   assert.deepEqual(safeSnap.todo, [
     { kind: 'owner-issue', target: 'example-org/compass#9', reason: 'Choose cache path', command: null },
-    { kind: 'owner-issue', target: 'example-org/compass#10', reason: '- **A:** One\n- **B:** Two\n- **C:** Three\n- **D:** Four\n- **E:** Five', command: null }
+    { kind: 'owner-issue', target: 'example-org/compass#10', reason: '- **A:** One\n- **B:** Two\n- **C:** Three\n- **D:** Four\n- **E:** Five', command: null },
+    { kind: 'owner-issue', target: 'example-org/compass#11', reason: '- **A:** One\n- **B:** Two\n- **C:** ', command: null }
   ])
   await safeWorker.deactivate()
 
   const badSchema = JSON.stringify({
-    steps: [{ kind: 'owner-issue', target: 'example-org/compass#9', reason: 'x', question: 'not-an-object' }]
+    steps: [
+      { kind: 'owner-issue', target: 'example-org/compass#9', reason: 'x', question: 'not-an-object' },
+      { kind: 'merge', target: 'example-org/harbor#12', reason: 'Ready to merge' }
+    ]
   })
   const { worker: badWorker } = await mountWith({ todo: ok(badSchema), overview: ok(OVERVIEW) })
   const badSnap = await badWorker.request('cedarloom.refresh')
-  assert.deepEqual(badSnap.todo, { command: 'todo', code: 'bad_output', exitStatus: 0 })
+  assert.deepEqual(badSnap.todo, [
+    { kind: 'owner-issue', target: 'example-org/compass#9', reason: 'x', command: null },
+    { kind: 'merge', target: 'example-org/harbor#12', reason: 'Ready to merge', command: null }
+  ])
   await badWorker.deactivate()
 })
 
@@ -537,18 +549,33 @@ void test('cedarloom.answer classifies refusals, missing CLI, too_old, timeout, 
     [{ failure: 'too_large', exitStatus: null, output: '' }, 'too_large', /too large/, true],
     [{ failure: 'failed', exitStatus: null, output: '' }, 'failed', /did not complete/, true]
   ]
+  const postTodo = JSON.stringify({ steps: [{ kind: 'merge', target: 'example-org/harbor#12', reason: 'Post-answer step' }] })
   const outcomes = await Promise.all(
     cases.map(async ([answerResult, expectedCode, expectedPattern, refreshes]) => {
-      const { worker, seen } = await mountWith({ todo: ok(TODO), overview: ok(OVERVIEW), answer: answerResult })
+      let currentTodo = TODO
+      const seen: string[][] = []
+      const cedarloom: CedarloomRunner = async (args) => {
+        seen.push([...args])
+        if (args[0] === 'answer') return answerResult
+        if (args[0] === 'todo') return ok(currentTodo)
+        return ok(OVERVIEW)
+      }
+      const host = mockHost({ storage: { tab: 'inbox' }, results: { 'workspace.list': WORKSPACES } })
+      const worker = await mountWorker(
+        { default: (orca: OrcaWorkerApi) => start(orca, { cedarloom, now: () => NOW, every: () => () => undefined }) },
+        { host, commands: ['cedarloom.showInbox'] }
+      )
       await worker.request('cedarloom.refresh')
+      currentTodo = postTodo
       seen.length = 0
       const outcome = await worker.request('cedarloom.answer', { target: 'example-org/compass#9', letter: 'A' })
       await flushWorker()
+      const snap = await worker.request('cedarloom.snapshot')
       await worker.deactivate()
-      return { outcome, seen, expectedCode, expectedPattern, refreshes }
+      return { outcome, seen, snap, expectedCode, expectedPattern, refreshes }
     })
   )
-  for (const { outcome, seen, expectedCode, expectedPattern, refreshes } of outcomes) {
+  for (const { outcome, seen, snap, expectedCode, expectedPattern, refreshes } of outcomes) {
     assert.equal(outcome.ok, false)
     if (!outcome.ok) {
       assert.equal(outcome.code, expectedCode)
@@ -556,7 +583,7 @@ void test('cedarloom.answer classifies refusals, missing CLI, too_old, timeout, 
       assert.equal(/ghp_|\/Users\/|\[31m/.test(outcome.message), false)
     }
     assert.deepEqual(seen[0], ['answer', 'example-org/compass#9', 'A'])
-    assert.equal(seen.length > 1, refreshes)
+    assert.equal(Array.isArray(snap.todo) && snap.todo.some((s) => s.reason === 'Post-answer step'), refreshes)
   }
 })
 
@@ -568,21 +595,24 @@ function gate<T>() {
   return { promise, resolve }
 }
 
-void test('cedarloom.answer refuses a second concurrent submission for the same target and runs a fresh refresh after an in-flight poll', async () => {
+void test('cedarloom.answer refuses a second concurrent submission for the same target and publishes a fresh refresh after an in-flight poll', async () => {
   const answerStarted = gate<void>()
-  const secondTodoDone = gate<void>()
   const pendingAnswer = gate<CommandResult>()
-  const firstTodo = gate<CommandResult>()
-  let todoCalls = 0
+  const staleTodo = gate<CommandResult>()
+  const postTodo = JSON.stringify({ steps: [{ kind: 'merge', target: 'example-org/harbor#12', reason: 'After answer refresh' }] })
+  let todoStage = 0
   const cedarloom: CedarloomRunner = async (args) => {
     if (args[0] === 'answer') {
-      answerStarted.resolve()
-      return pendingAnswer.promise
+      if (todoStage < 3) {
+        answerStarted.resolve()
+        return pendingAnswer.promise
+      }
+      return ok('example-org/compass#9: answered B')
     }
     if (args[0] === 'todo') {
-      todoCalls += 1
-      if (todoCalls === 2) return firstTodo.promise
-      if (todoCalls === 3) secondTodoDone.resolve()
+      todoStage += 1
+      if (todoStage === 2) return staleTodo.promise
+      if (todoStage >= 3) return ok(postTodo)
       return ok(TODO)
     }
     return ok(OVERVIEW)
@@ -602,9 +632,13 @@ void test('cedarloom.answer refuses a second concurrent submission for the same 
   assert.equal((await first).ok, true)
   const duringRefresh = await worker.request('cedarloom.answer', { target: 'example-org/compass#9', letter: 'B' })
   assert.equal(!duringRefresh.ok && duringRefresh.code, 'in-flight')
-  firstTodo.resolve(ok(TODO))
+  staleTodo.resolve(ok(TODO))
   await staleRefresh
-  await secondTodoDone.promise
-  assert.equal(todoCalls, 3)
+  await flushWorker()
+  const refreshed = await worker.request('cedarloom.snapshot')
+  assert.deepEqual(refreshed.todo, [{ kind: 'merge', target: 'example-org/harbor#12', reason: 'After answer refresh', command: null }])
+  const afterUnlock = await worker.request('cedarloom.answer', { target: 'example-org/compass#9', letter: 'B' })
+  assert.equal(afterUnlock.ok, true)
+  await flushWorker()
   await worker.deactivate()
 })

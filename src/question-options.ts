@@ -164,11 +164,11 @@ function parseReasonOptions(reason: string): QuestionOption[] | null {
   const recLetter = /^\*\*Recommended \(([A-D])\):\*\*/m.exec(plain)?.[1]
   const entries: QuestionOption[] = []
   for (const line of plain.split('\n')) {
-    const match = /^- \*\*([A-Z]):\*\* (.+)$/.exec(line)
-    if (match?.[1] === undefined || match[2] === undefined) continue
+    const match = /^- \*\*([A-Z]):\*\*(?: (.*))?$/.exec(line)
+    if (match?.[1] === undefined) continue
     if (!isAnswerLetter(match[1])) return null
     const letter = match[1]
-    const trimmed = match[2].trim()
+    const trimmed = (match[2] ?? '').trim()
     const rawLabel = letter === recLetter ? trimmed.replace(/ \(Recommended\)$/, '') : trimmed
     const label = cleanLabel(rawLabel)
     if (label === null) return null

@@ -119,6 +119,13 @@ function AnswerResult(props: { outcome: AnswerOutcome }) {
   if (outcome.code === 'in-flight') {
     return <Callout tone="warning" title="Answer already in progress">{outcome.message}</Callout>
   }
+  if (outcome.code === 'timeout' || outcome.code === 'too_large' || (outcome.code === 'failed' && outcome.exitStatus === null)) {
+    return (
+      <Callout tone="warning" title={`Answer status unknown for ${outcome.letter}`}>
+        {`${outcome.message} Check GitHub before retrying.`}
+      </Callout>
+    )
+  }
   return <Callout tone="danger" title={`Could not post answer ${outcome.letter}`}>{outcome.message}</Callout>
 }
 
