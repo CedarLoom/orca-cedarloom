@@ -45,8 +45,15 @@ function ContractFailure(props: { contract: string | null }) {
 
 /** Why a `cedarloom` read failed; the Inbox tab shows it too. */
 export function CedarloomFailure(props: { failure: WorkFailure }) {
-  const { command, code, exitStatus, contract = null } = props.failure
+  const { command, code, exitStatus, contract = null, message = '' } = props.failure
   if (code === 'contract') return <ContractFailure contract={contract} />
+  if (command === 'capabilities' && code === 'failed') {
+    return (
+      <Callout tone="warning" title="cedarloom capabilities failed">
+        {`${message === '' ? '' : `${message} `}Run cedarloom update, which brings the command line and its plugin to one version, or cedarloom doctor to see why, then press Refresh.`}
+      </Callout>
+    )
+  }
   if (code === 'cedarloom-missing') {
     return (
       <Callout tone="warning" title="CedarLoom command line not found">
@@ -135,8 +142,7 @@ function Finished(props: { finished: WorkTask[] | WorkFailure }) {
   if (Array.isArray(finished)) {
     return <Section title="Recently finished" empty="No task finished in the last 30 days.">{finished.map((task) => <TaskItem task={task} />)}</Section>
   }
-  if (finished.code !== 'too_old') return <CedarloomFailure failure={finished} />
-  return <Text muted size="xs">Update the CedarLoom command line with cedarloom update to list finished tasks.</Text>
+  return <CedarloomFailure failure={finished} />
 }
 
 function Section(props: { title: string; empty: string; children: OrcaNode[] }) {

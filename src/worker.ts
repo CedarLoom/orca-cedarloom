@@ -1,6 +1,6 @@
 // The plugin's worker. With a status bar item, Orca keeps it running while the plugin is enabled:
 // it refreshes on start, every 5 minutes and when a panel asks. `cedarloom` runs read-only
-// (`todo`, `overview`, `queue`, `tasks`) plus the one confirmed write (`answer`); Orca's
+// (`capabilities`, then `todo`, `overview`, `queue`, `tasks` when its JSON contract fits) plus the one confirmed write (`answer`); Orca's
 // `workspace.list`, `terminal.list` and `terminal.focus` match a job's worktree to its Orca
 // workspace and focus its first terminal.
 import type { OrcaWorkerApi } from 'orca/worker'
@@ -26,8 +26,10 @@ const activeAborts = new Set<AbortController>()
 function statusTooltip(snapshot: Snapshot, partial: boolean): string {
   if (snapshot.status === 'not-loaded') return 'CedarLoom: loading'
   if (snapshot.status === 'cedarloom-failed') {
-    const missing = !Array.isArray(snapshot.todo) && snapshot.todo.code === 'cedarloom-missing'
-    return missing ? 'CedarLoom: the CedarLoom command line was not found' : 'CedarLoom: could not read the inbox with cedarloom'
+    const code = Array.isArray(snapshot.todo) ? null : snapshot.todo.code
+    if (code === 'cedarloom-missing') return 'CedarLoom: the CedarLoom command line was not found'
+    if (code === 'contract') return 'CedarLoom: the command line and this panel read different JSON contracts; open the panel'
+    return 'CedarLoom: could not read the inbox with cedarloom'
   }
   return partial ? 'CedarLoom: some reads failed, the count may be short' : 'CedarLoom: open items for you'
 }

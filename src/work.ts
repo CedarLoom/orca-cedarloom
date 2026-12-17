@@ -181,17 +181,12 @@ function failed(failure: WorkFailure): Work {
 const readable = (result: CommandResult): boolean => result.failure === null || (result.failure === 'failed' && result.exitStatus === 1)
 
 function readTodo(result: CommandResult): { todo: TodoStep[] | WorkFailure; partial: boolean } {
-  if (result.failure === 'failed' && result.exitStatus === 2) {
-    return { todo: { command: 'todo', code: 'too_old', exitStatus: 2 }, partial: false }
-  }
   const steps = readable(result) ? parseTodo(result.output) : null
   if (steps !== null) return { todo: steps, partial: result.failure !== null }
   return { todo: { command: 'todo', code: result.failure ?? 'bad_output', exitStatus: result.exitStatus }, partial: false }
 }
 
 function readTasks(result: CommandResult): WorkTask[] | WorkFailure {
-  // A CLI without the command exits 2: unknown command.
-  if (result.failure === 'failed' && result.exitStatus === 2) return { command: 'tasks', code: 'too_old', exitStatus: 2 }
   const tasks = readable(result) ? parseTasks(result.output) : null
   return tasks ?? { command: 'tasks', code: result.failure ?? 'bad_output', exitStatus: result.exitStatus }
 }
@@ -210,7 +205,7 @@ async function contractFailure(run: CedarloomRunner, signal: AbortSignal): Promi
   const result = await run(CAPABILITIES_ARGS, signal)
   const { exitStatus } = result
   const old = result.failure === 'failed' && exitStatus === 2
-  if (result.failure !== null && !old) return { command: 'capabilities', code: result.failure, exitStatus }
+  if (result.failure !== null && !old) return { command: 'capabilities', code: result.failure, exitStatus, message: firstSafeLine(result.stderr) }
   const data = old ? {} : json(result.output)
   if (!isObject(data)) return { command: 'capabilities', code: 'bad_output', exitStatus }
   const contract = contractOf(data)

@@ -3,7 +3,7 @@
 import { atom, Badge, Box, Button, Callout, EmptyState, IconButton, List, ListItem, plugin, read, Row, set, Spinner, Stack, Text } from 'orca'
 import { openOnGitHub, parseRepoRef } from './github-links'
 import { errorCode } from './host-errors'
-import { inboxOf, type AnswerOutcome, type QuestionOption, type Snapshot, type TodoStep, type WorkFailure } from './protocol'
+import { inboxOf, type AnswerOutcome, type QuestionOption, type Snapshot, type TodoStep } from './protocol'
 import { CedarloomFailure, JobItem } from './work-tab'
 
 type PendingChoice = { key: string; fingerprint: string; option: QuestionOption }
@@ -84,24 +84,13 @@ async function submitAnswer(step: TodoStep, pending: PendingChoice): Promise<voi
   }
 }
 
-function TodoFailure(props: { failure: WorkFailure }) {
-  if (props.failure.code === 'too_old') {
-    return (
-      <Callout tone="warning" title="Update CedarLoom">
-        Update the CedarLoom command line with cedarloom update to list todo steps.
-      </Callout>
-    )
-  }
-  return <CedarloomFailure failure={props.failure} />
-}
-
 function InboxNotices(props: { state: Snapshot }) {
   const { todo, todoPartial, jobs } = props.state
-  // One failure stopped both reads: the CLI is missing, or its contract does not fit.
-  const shared = !Array.isArray(todo) && !Array.isArray(jobs) && (todo.command === 'capabilities' || (todo.code === 'cedarloom-missing' && jobs.code === 'cedarloom-missing'))
+  // `capabilities` stopped both reads with one failure.
+  const shared = !Array.isArray(todo) && todo.command === 'capabilities'
   return (
     <Stack gap="sm">
-      {Array.isArray(todo) ? null : <TodoFailure failure={todo} />}
+      {Array.isArray(todo) ? null : <CedarloomFailure failure={todo} />}
       {Array.isArray(todo) && todoPartial ? (
         <Callout tone="warning" title="Inbox may be short">
           Run cedarloom todo in a terminal to see which steps could not be read.

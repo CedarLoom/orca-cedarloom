@@ -137,11 +137,11 @@ void test('empty todo and no needs-you jobs show a neutral zero in the status ba
 const missing: CommandResult = { failure: 'cedarloom-missing', exitStatus: null, output: '' }
 
 void test('cedarloom missing: refresh fails cleanly and status bar shows a dash', async () => {
-  const { worker } = await mountWith({ todo: missing, overview: missing })
+  const { worker } = await mountWith({ capabilities: missing })
   const snapshot = await worker.request('cedarloom.refresh')
   assert.equal(snapshot.status, 'cedarloom-failed')
-  assert.deepEqual(snapshot.todo, { command: 'todo', code: 'cedarloom-missing', exitStatus: null })
-  assert.deepEqual(snapshot.jobs, { command: 'overview', code: 'cedarloom-missing', exitStatus: null })
+  assert.deepEqual(snapshot.todo, { command: 'capabilities', code: 'cedarloom-missing', exitStatus: null, message: '' })
+  assert.deepEqual(snapshot.jobs, snapshot.todo)
   assert.deepEqual(lastStatusBar(worker), { id: 'inbox', text: '-', tone: 'neutral' })
   const reply = await worker.command('cedarloom.showInbox')
   assert.equal(typeof reply === 'string' && reply.length > 0 && !/\b0\b/.test(reply), true)
@@ -161,11 +161,11 @@ void test('a todo read that warned (exit status 1) keeps its steps and marks the
   await worker.deactivate()
 })
 
-void test('when todo fails (e.g. too_old) but overview succeeds, needs-you jobs still appear with a partial count', async () => {
+void test('when todo fails but overview succeeds, needs-you jobs still appear with a partial count', async () => {
   const { worker } = await mountWith({ todo: { failure: 'failed', exitStatus: 2, output: '' }, overview: ok(OVERVIEW) })
   const snapshot = await worker.request('cedarloom.refresh')
   assert.equal(snapshot.status, 'ok')
-  assert.deepEqual(snapshot.todo, { command: 'todo', code: 'too_old', exitStatus: 2 })
+  assert.deepEqual(snapshot.todo, { command: 'todo', code: 'failed', exitStatus: 2 })
   assert.equal(Array.isArray(snapshot.jobs) ? snapshot.jobs.length : 0, 2)
   assert.deepEqual(lastStatusBar(worker), { id: 'inbox', text: '1?', tone: 'warning' })
   await worker.deactivate()
@@ -278,7 +278,6 @@ void test('the finished tasks are the newest ten', async () => {
 })
 
 const TASKS_FAILURES = [
-  ['a CLI without the tasks command (exit status 2)', { failure: 'failed', exitStatus: 2, output: '' }, { command: 'tasks', code: 'too_old', exitStatus: 2 }],
   ['tasks failing with a non-2 exit status', { failure: 'failed', exitStatus: 1, output: '' }, { command: 'tasks', code: 'failed', exitStatus: 1 }],
   ['a finished task without its score', ok('[{"repo": "example-org/lantern", "issue": 1, "pr": 2, "outcome": "merged", "start": "2026-05-30T10:00:00Z", "end": "2026-05-30T11:00:00Z"}]'), { command: 'tasks', code: 'bad_output', exitStatus: 0 }],
   ['tasks that timed out', { failure: 'timeout', exitStatus: null, output: '' }, { command: 'tasks', code: 'timeout', exitStatus: null }]
@@ -296,7 +295,8 @@ for (const [name, tasks, finished] of TASKS_FAILURES) {
 const EMPTY_WORK = { watcherRunning: false, jobs: [], held: [], starts: [], unreached: [], finished: [] }
 
 const WORK_FAILURES = [
-  ['cedarloom missing', { todo: missing, overview: missing, queue: missing }, { command: 'overview', code: 'cedarloom-missing', exitStatus: null }],
+  ['cedarloom missing', { capabilities: missing }, { command: 'capabilities', code: 'cedarloom-missing', exitStatus: null, message: '' }],
+  ['a CLI that refuses capabilities', { capabilities: { failure: 'failed', exitStatus: 1, output: '', stderr: 'cedarloom 0.47.0 does not run cedarloom 0.46.0 in Claude Code; bring both to one version: cedarloom update\n' } }, { command: 'capabilities', code: 'failed', exitStatus: 1, message: 'cedarloom 0.47.0 does not run cedarloom 0.46.0 in Claude Code; bring both to one version: cedarloom update' }],
   ['a start without its fields', { todo: ok(TODO), overview: ok(OVERVIEW), queue: ok('{"starts": [{"repo": "example-org/compass"}], "unreached": []}') }, { command: 'queue', code: 'bad_output', exitStatus: 0 }],
   ['an overview that is not JSON', { todo: ok(TODO), overview: ok('note: not JSON'), queue: ok(QUEUE) }, { command: 'overview', code: 'bad_output', exitStatus: 0 }],
   ['a queue that failed with no JSON', { todo: ok(TODO), overview: ok(OVERVIEW), queue: { failure: 'failed', exitStatus: 1, output: '' } }, { command: 'queue', code: 'failed', exitStatus: 1 }]
