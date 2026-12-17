@@ -10,7 +10,7 @@ The plugin is an Orca `worker-panel` plugin: `orca-plugin.json` is the manifest,
 - `orca plugin validate .`: the manifest as Orca loads it.
 - `orca plugin check .`: renders the panel once per scenario in `src/panel.check.ts`.
 - `orca plugin test .`: the panel and worker tests (`src/*.test.ts(x)`).
-- `orca plugin dev load .`: loads this folder into Orca as a development plugin.
+- `orca plugin dev load .`: loads this folder into Orca as a development plugin; Orca prints the `--approve <fingerprint>` command to confirm before it runs.
 
 CI runs these, actionlint, `reuse lint` and zizmor through `.github/workflows/checks.yml`, which calls `reusable-orca-plugin-checks.yml` of `CedarLoom/.github`; the Node.js and Orca CLI versions are pinned there. The other workflows call that repository too, except Scorecard and Release, which calls LandinHaus/workflows.
 
