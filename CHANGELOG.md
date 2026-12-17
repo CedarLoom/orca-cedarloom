@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1](https://github.com/CedarLoom/orca-cedarloom/compare/v0.8.0...v0.8.1) (2026-12-17)
+
+
+### Documentation
+
+* add the Sponsor badge to the README ([#97](https://github.com/CedarLoom/orca-cedarloom/issues/97)) ([c348f07](https://github.com/CedarLoom/orca-cedarloom/commit/c348f07ce82b654899883f35477dba74b801f9bb))
+
 ## [0.8.0](https://github.com/CedarLoom/orca-cedarloom/compare/v0.7.0...v0.8.0) (2026-12-17)
 
 
