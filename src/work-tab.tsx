@@ -4,7 +4,7 @@
 import { atom, Badge, Callout, Heading, List, ListItem, plugin, read, RelativeTime, Row, set, Stack, Text, type OrcaNode } from 'orca'
 import { isRepoName, openOnGitHub, openRepoRef } from './github-links'
 import { errorCode } from './host-errors'
-import type { Work, WorkFailure, WorkHold, WorkJob, WorkStart, WorkTask } from './protocol'
+import { CLI_CONTRACT, type Work, type WorkFailure, type WorkHold, type WorkJob, type WorkStart, type WorkTask } from './protocol'
 
 type WorkView = { loading: boolean; work: Work | null; error: string | null }
 
@@ -24,13 +24,40 @@ export async function loadWork(): Promise<void> {
   }
 }
 
+const READS = `${CLI_CONTRACT.major}.${CLI_CONTRACT.minor}`
+
+/** The JSON contract the CLI prints (null: none) does not fit the one this panel reads. */
+function ContractFailure(props: { contract: string | null }) {
+  const { contract } = props
+  if (contract !== null && Number(contract.split('.')[0]) > CLI_CONTRACT.major) {
+    return (
+      <Callout tone="warning" title="Update this panel">
+        {`The CedarLoom command line prints JSON contract ${contract}, newer than the contract ${READS} this panel reads. Update the CedarLoom Orca plugin, then press Refresh.`}
+      </Callout>
+    )
+  }
+  return (
+    <Callout tone="warning" title="Update CedarLoom">
+      {`This panel reads JSON contract ${READS} or a later ${CLI_CONTRACT.major}.x of the CedarLoom command line, which prints ${contract === null ? 'no contract' : `contract ${contract}`}. Update it with cedarloom update, then press Refresh.`}
+    </Callout>
+  )
+}
+
 /** Why a `cedarloom` read failed; the Inbox tab shows it too. */
 export function CedarloomFailure(props: { failure: WorkFailure }) {
-  const { command, code, exitStatus } = props.failure
+  const { command, code, exitStatus, contract = null, message = '' } = props.failure
+  if (code === 'contract') return <ContractFailure contract={contract} />
   if (code === 'cedarloom-missing') {
     return (
       <Callout tone="warning" title="CedarLoom command line not found">
         Install it with npm install --global @cedarloom/cli, then press Refresh.
+      </Callout>
+    )
+  }
+  if (command === 'capabilities') {
+    return (
+      <Callout tone="warning" title="cedarloom capabilities failed">
+        {`${message === '' ? '' : `${message} `}Error code: ${code}. Run cedarloom update, which brings the command line and its plugin to one version, or cedarloom doctor to see why, then press Refresh.`}
       </Callout>
     )
   }
@@ -115,8 +142,7 @@ function Finished(props: { finished: WorkTask[] | WorkFailure }) {
   if (Array.isArray(finished)) {
     return <Section title="Recently finished" empty="No task finished in the last 30 days.">{finished.map((task) => <TaskItem task={task} />)}</Section>
   }
-  if (finished.code !== 'too_old') return <CedarloomFailure failure={finished} />
-  return <Text muted size="xs">Update the CedarLoom command line with cedarloom update to list finished tasks.</Text>
+  return <CedarloomFailure failure={finished} />
 }
 
 function Section(props: { title: string; empty: string; children: OrcaNode[] }) {

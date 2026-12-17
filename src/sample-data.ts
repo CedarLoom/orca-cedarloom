@@ -48,9 +48,9 @@ export function missingSnapshot(): Snapshot {
   return {
     status: 'cedarloom-failed',
     refreshedAt: null,
-    todo: { command: 'todo', code: 'cedarloom-missing', exitStatus: null },
+    todo: { command: 'capabilities', code: 'cedarloom-missing', exitStatus: null },
     todoPartial: false,
-    jobs: { command: 'overview', code: 'cedarloom-missing', exitStatus: null }
+    jobs: { command: 'capabilities', code: 'cedarloom-missing', exitStatus: null }
   }
 }
 
@@ -73,14 +73,9 @@ export function fixtureWork(now: number): Work {
   }
 }
 
-/** The watcher's work as a CLI without the `tasks` command gives it. */
-export function withoutTasks(now: number): Work {
-  return { ...fixtureWork(now), finished: { command: 'tasks', code: 'too_old', exitStatus: 2 } }
-}
-
 export function missingCedarloom(): Work {
   return {
-    failure: { command: 'overview', code: 'cedarloom-missing', exitStatus: null },
+    failure: { command: 'capabilities', code: 'cedarloom-missing', exitStatus: null },
     watcherRunning: false,
     jobs: [],
     held: [],

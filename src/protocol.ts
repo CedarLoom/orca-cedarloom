@@ -3,11 +3,19 @@
 /** Why a `cedarloom` run failed. `too_old`: the CLI has no such subcommand yet. */
 export type CommandFailure = 'cedarloom-missing' | 'timeout' | 'too_large' | 'too_old' | 'failed'
 
-/** Why a `cedarloom` read failed: a command failure, or `bad_output` for JSON of another shape. */
+/** The JSON contract of the `cedarloom` command the worker's parsers read (cli/README.md#json-contract in CedarLoom/cedarloom):
+ *  a command whose `capabilities --json` prints this major and at least this minor fits. */
+export const CLI_CONTRACT = { major: 1, minor: 0 } as const
+
+/** Why a `cedarloom` read failed: a command failure, `bad_output` for JSON of another shape, or `contract` when the JSON contract
+ *  `cedarloom capabilities --json` prints does not fit `CLI_CONTRACT`; then `contract` holds it as `major.minor`, null for none.
+ *  A failed `capabilities` carries the first safe line of what it printed as `message`. */
 export type WorkFailure = {
-  command: 'todo' | 'overview' | 'queue' | 'tasks'
-  code: CommandFailure | 'bad_output'
+  command: 'capabilities' | 'todo' | 'overview' | 'queue' | 'tasks'
+  code: CommandFailure | 'bad_output' | 'contract'
   exitStatus: number | null
+  contract?: string | null
+  message?: string
 }
 
 /** Allowed option letters for `cedarloom answer <owner/repo#n> <letter>`. */
@@ -89,7 +97,7 @@ export type WorkTask = {
   toMerge: number | null
 }
 
-/** `cedarloom-failed`: both `todo` and `overview` failed. With `ok`, one of them or `todoPartial`
+/** `cedarloom-failed`: both `todo` and `overview` failed, or `capabilities` stopped both. With `ok`, one of them or `todoPartial`
  *  may still report a partial read. */
 export type SnapshotStatus = 'not-loaded' | 'ok' | 'cedarloom-failed'
 
@@ -130,11 +138,11 @@ export function inboxOf(snapshot: Snapshot): { steps: TodoStep[]; needsYou: Work
 
 declare module 'orca' {
   interface PluginRequests {
-    /** Runs `cedarloom overview --json --since 1m`, `cedarloom queue --json` and `cedarloom tasks --json --since 30d` for the Work tab. */
+    /** Runs `cedarloom capabilities --json`, then, when its contract fits, `cedarloom overview --json --since 1m`, `cedarloom queue --json` and `cedarloom tasks --json --since 30d` for the Work tab. */
     'cedarloom.work': { output: Work }
     /** The last snapshot, without running cedarloom. */
     'cedarloom.snapshot': { output: Snapshot }
-    /** Runs `cedarloom todo --json` and `cedarloom overview --json --since 1m` (or joins the refresh already running). */
+    /** Runs `cedarloom capabilities --json`, then, when its contract fits, `cedarloom todo --json` and `cedarloom overview --json --since 1m` (or joins the refresh already running). */
     'cedarloom.refresh': { output: Snapshot }
     /** Focuses the first terminal of an Orca workspace matched to a running job. */
     'cedarloom.focusTerminal': { input: { workspaceId: string }; output: { focused: boolean } }

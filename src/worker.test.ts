@@ -54,11 +54,16 @@ const TASKS = `[
   { "repo": "example-org/lantern", "issue": 21, "pr": null, "outcome": null, "start": "2026-06-01T09:00:00.000Z", "end": null, "score": null }
 ]`
 
+// Shaped from `cedarloom capabilities --json`, shortened to the fields the worker reads.
+const CAPABILITIES = JSON.stringify({ active: true, version: '0.47.0', contract: { major: 1, minor: 1 } })
+
+// A CLI whose contract fits unless `answers` gives `capabilities`; a command it does not answer exits 2.
 function fakeCedarloom(answers: Record<string, CommandResult>): { cedarloom: CedarloomRunner; seen: string[][] } {
   const seen: string[][] = []
+  const known: Record<string, CommandResult> = { capabilities: ok(CAPABILITIES), ...answers }
   const cedarloom: CedarloomRunner = async (args) => {
     seen.push([...args])
-    return answers[args[0] ?? ''] ?? { failure: 'failed', exitStatus: 2, output: '' }
+    return known[args[0] ?? ''] ?? { failure: 'failed', exitStatus: 2, output: '' }
   }
   return { cedarloom, seen }
 }
@@ -96,7 +101,7 @@ void test('each refresh runs todo and overview and counts todo steps plus needs-
   await worker.request('cedarloom.refresh')
   seen.length = 0
   const snapshot = await worker.request('cedarloom.refresh')
-  assert.deepEqual(seen, [['todo', '--json'], ['overview', '--json', '--since', '1m']])
+  assert.deepEqual(seen, [['capabilities', '--json'], ['todo', '--json'], ['overview', '--json', '--since', '1m']])
   assert.equal(snapshot.status, 'ok')
   assert.equal(snapshot.refreshedAt, NOW)
   assert.equal(snapshot.todoPartial, false)
@@ -132,11 +137,11 @@ void test('empty todo and no needs-you jobs show a neutral zero in the status ba
 const missing: CommandResult = { failure: 'cedarloom-missing', exitStatus: null, output: '' }
 
 void test('cedarloom missing: refresh fails cleanly and status bar shows a dash', async () => {
-  const { worker } = await mountWith({ todo: missing, overview: missing })
+  const { worker } = await mountWith({ capabilities: missing })
   const snapshot = await worker.request('cedarloom.refresh')
   assert.equal(snapshot.status, 'cedarloom-failed')
-  assert.deepEqual(snapshot.todo, { command: 'todo', code: 'cedarloom-missing', exitStatus: null })
-  assert.deepEqual(snapshot.jobs, { command: 'overview', code: 'cedarloom-missing', exitStatus: null })
+  assert.deepEqual(snapshot.todo, { command: 'capabilities', code: 'cedarloom-missing', exitStatus: null, message: '' })
+  assert.deepEqual(snapshot.jobs, snapshot.todo)
   assert.deepEqual(lastStatusBar(worker), { id: 'inbox', text: '-', tone: 'neutral' })
   const reply = await worker.command('cedarloom.showInbox')
   assert.equal(typeof reply === 'string' && reply.length > 0 && !/\b0\b/.test(reply), true)
@@ -156,11 +161,11 @@ void test('a todo read that warned (exit status 1) keeps its steps and marks the
   await worker.deactivate()
 })
 
-void test('when todo fails (e.g. too_old) but overview succeeds, needs-you jobs still appear with a partial count', async () => {
+void test('when todo fails but overview succeeds, needs-you jobs still appear with a partial count', async () => {
   const { worker } = await mountWith({ todo: { failure: 'failed', exitStatus: 2, output: '' }, overview: ok(OVERVIEW) })
   const snapshot = await worker.request('cedarloom.refresh')
   assert.equal(snapshot.status, 'ok')
-  assert.deepEqual(snapshot.todo, { command: 'todo', code: 'too_old', exitStatus: 2 })
+  assert.deepEqual(snapshot.todo, { command: 'todo', code: 'failed', exitStatus: 2 })
   assert.equal(Array.isArray(snapshot.jobs) ? snapshot.jobs.length : 0, 2)
   assert.deepEqual(lastStatusBar(worker), { id: 'inbox', text: '1?', tone: 'warning' })
   await worker.deactivate()
@@ -195,6 +200,27 @@ void test('the status bar command selects the Inbox tab', async () => {
   await worker.deactivate()
 })
 
+void test('a CLI with another contract major or no contract gets the contract failure, and no read runs', async () => {
+  const cases: [CommandResult, string | null][] = [
+    [ok(JSON.stringify({ version: '1.0.0', contract: { major: 2, minor: 0 } })), '2.0'],
+    [ok(JSON.stringify({ version: '0.40.0', contract: { major: 0, minor: 9 } })), '0.9'],
+    [ok(JSON.stringify({ version: '0.46.0' })), null],
+    [{ failure: 'failed', exitStatus: 2, output: '' }, null]
+  ]
+  await Promise.all(
+    cases.map(async ([answer, contract]) => {
+      const { worker, seen } = await mountWith({ capabilities: answer, todo: ok(TODO), overview: ok(OVERVIEW), queue: ok(QUEUE), tasks: ok(TASKS) })
+      seen.length = 0
+      const snapshot = await worker.request('cedarloom.refresh')
+      const work = await worker.request('cedarloom.work')
+      await worker.deactivate()
+      const failure = { command: 'capabilities', code: 'contract', exitStatus: answer.exitStatus, contract }
+      assert.deepEqual([snapshot.status, snapshot.todo, snapshot.jobs, work.failure], ['cedarloom-failed', failure, failure, failure])
+      assert.deepEqual(seen, [['capabilities', '--json'], ['capabilities', '--json']])
+    })
+  )
+})
+
 void test('the Work read runs the overview, the queue and the tasks and passes on their rows', async () => {
   const { worker, seen } = await mountWith({ todo: ok(TODO), overview: ok(OVERVIEW), queue: ok(QUEUE), tasks: ok(TASKS) })
   seen.length = 0
@@ -220,7 +246,7 @@ void test('the Work read runs the overview, the queue and the tasks and passes o
       { repo: 'example-org/lantern', issue: 12, pr: 44, outcome: 'merged', score: 100, ended: Date.parse('2026-05-30T11:30:00Z'), toMerge: 90 * 60 * 1000 }
     ]
   })
-  assert.deepEqual(seen, [['overview', '--json', '--since', '1m'], ['queue', '--json'], ['tasks', '--json', '--since', '30d']])
+  assert.deepEqual(seen, [['capabilities', '--json'], ['overview', '--json', '--since', '1m'], ['queue', '--json'], ['tasks', '--json', '--since', '30d']])
   await worker.deactivate()
 })
 
@@ -252,7 +278,6 @@ void test('the finished tasks are the newest ten', async () => {
 })
 
 const TASKS_FAILURES = [
-  ['a CLI without the tasks command (exit status 2)', { failure: 'failed', exitStatus: 2, output: '' }, { command: 'tasks', code: 'too_old', exitStatus: 2 }],
   ['tasks failing with a non-2 exit status', { failure: 'failed', exitStatus: 1, output: '' }, { command: 'tasks', code: 'failed', exitStatus: 1 }],
   ['a finished task without its score', ok('[{"repo": "example-org/lantern", "issue": 1, "pr": 2, "outcome": "merged", "start": "2026-05-30T10:00:00Z", "end": "2026-05-30T11:00:00Z"}]'), { command: 'tasks', code: 'bad_output', exitStatus: 0 }],
   ['tasks that timed out', { failure: 'timeout', exitStatus: null, output: '' }, { command: 'tasks', code: 'timeout', exitStatus: null }]
@@ -270,7 +295,8 @@ for (const [name, tasks, finished] of TASKS_FAILURES) {
 const EMPTY_WORK = { watcherRunning: false, jobs: [], held: [], starts: [], unreached: [], finished: [] }
 
 const WORK_FAILURES = [
-  ['cedarloom missing', { todo: missing, overview: missing, queue: missing }, { command: 'overview', code: 'cedarloom-missing', exitStatus: null }],
+  ['cedarloom missing', { capabilities: missing }, { command: 'capabilities', code: 'cedarloom-missing', exitStatus: null, message: '' }],
+  ['a CLI that refuses capabilities', { capabilities: { failure: 'failed', exitStatus: 1, output: '', stderr: 'cedarloom 0.47.0 does not run cedarloom 0.46.0 in Claude Code; bring both to one version: cedarloom update\n' } }, { command: 'capabilities', code: 'failed', exitStatus: 1, message: 'cedarloom 0.47.0 does not run cedarloom 0.46.0 in Claude Code; bring both to one version: cedarloom update' }],
   ['a start without its fields', { todo: ok(TODO), overview: ok(OVERVIEW), queue: ok('{"starts": [{"repo": "example-org/compass"}], "unreached": []}') }, { command: 'queue', code: 'bad_output', exitStatus: 0 }],
   ['an overview that is not JSON', { todo: ok(TODO), overview: ok('note: not JSON'), queue: ok(QUEUE) }, { command: 'overview', code: 'bad_output', exitStatus: 0 }],
   ['a queue that failed with no JSON', { todo: ok(TODO), overview: ok(OVERVIEW), queue: { failure: 'failed', exitStatus: 1, output: '' } }, { command: 'queue', code: 'failed', exitStatus: 1 }]
@@ -501,6 +527,7 @@ void test('cedarloom.answer runs a fixed argument array with and without questio
   await flushWorker()
   assert.deepEqual(seen, [
     ['answer', 'example-org/compass#9', 'B', '--question', 'IC_kwDO123'],
+    ['capabilities', '--json'],
     ['todo', '--json'],
     ['overview', '--json', '--since', '1m']
   ])
@@ -558,7 +585,7 @@ void test('cedarloom.answer classifies refusals, missing CLI, too_old, timeout, 
         seen.push([...args])
         if (args[0] === 'answer') return answerResult
         if (args[0] === 'todo') return ok(currentTodo)
-        return ok(OVERVIEW)
+        return ok(args[0] === 'capabilities' ? CAPABILITIES : OVERVIEW)
       }
       const host = mockHost({ storage: { tab: 'inbox' }, results: { 'workspace.list': WORKSPACES } })
       const worker = await mountWorker(
@@ -615,7 +642,7 @@ void test('cedarloom.answer refuses a second concurrent submission for the same 
       if (todoStage >= 3) return ok(postTodo)
       return ok(TODO)
     }
-    return ok(OVERVIEW)
+    return ok(args[0] === 'capabilities' ? CAPABILITIES : OVERVIEW)
   }
   const host = mockHost({ storage: { tab: 'inbox' }, results: { 'workspace.list': WORKSPACES } })
   const worker = await mountWorker(
