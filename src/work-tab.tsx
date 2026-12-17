@@ -2,7 +2,7 @@
 // finished tasks, from `cedarloom overview --json --since 1m`, `cedarloom queue --json` and
 // `cedarloom tasks --json --since 30d`. Read when the tab opens and on Refresh.
 import { atom, Badge, Callout, Heading, List, ListItem, plugin, read, RelativeTime, Row, set, Stack, Text, type OrcaNode } from 'orca'
-import { isRepoName, openOnGitHub, openRepoRef, parseRepoRef } from './github-links'
+import { isRepoName, openOnGitHub, parseRepoRef } from './github-links'
 import { errorCode } from './host-errors'
 import { CLI_CONTRACT, type Work, type WorkFailure, type WorkHold, type WorkJob, type WorkStart, type WorkTask } from './protocol'
 
@@ -107,7 +107,8 @@ export function JobItem(props: { job: WorkJob }) {
 
 /** A row opens `at` on GitHub only when it names an issue or pull request; another is no button. */
 function openProps(at: string) {
-  return parseRepoRef(at) === null ? {} : { onPress: () => openRepoRef(at) }
+  const ref = parseRepoRef(at)
+  return ref === null ? {} : { onPress: () => openOnGitHub(ref.repo, 'issues', ref.number) }
 }
 
 function HoldItem(props: { hold: WorkHold }) {

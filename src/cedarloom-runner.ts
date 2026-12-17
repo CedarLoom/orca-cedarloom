@@ -31,11 +31,19 @@ export const runCedarloom: CedarloomRunner = (args, signal) =>
     }
     // shortcut: without a shell, Windows cannot start npm's `cedarloom.cmd` shim; resolve the shim's target if Windows needs it.
     const child = spawn('cedarloom', [...args], { cwd: homedir(), env: ENV, windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'] })
+    let failure: CommandFailure | null = null
+    child.on('error', (error: NodeJS.ErrnoException) => {
+      failure ??= error.code === 'ENOENT' ? 'cedarloom-missing' : 'failed'
+    })
+    // A spawn that failed, as with too many open files, has no pipes: its error, then its close, settle the run.
+    if (child.pid === undefined) {
+      child.on('close', () => resolve({ failure: failure ?? 'failed', exitStatus: null, output: '', stderr: '' }))
+      return
+    }
     const chunks: Buffer[] = []
     const errChunks: Buffer[] = []
     let bytes = 0
     let errBytes = 0
-    let failure: CommandFailure | null = null
     // SIGKILL cannot be ignored; closing the pipes lets `close` fire even while a grandchild holds them.
     const stop = (reason: CommandFailure): void => {
       failure ??= reason
@@ -57,11 +65,10 @@ export const runCedarloom: CedarloomRunner = (args, signal) =>
     const timer = setTimeout(() => stop('timeout'), CEDARLOOM_TIMEOUT_MS)
     const onAbort = (): void => stop('failed')
     signal.addEventListener('abort', onAbort, { once: true })
-    if (signal.aborted) onAbort()
     child.stdout.on('data', collect)
     // Read all stderr so a full pipe cannot stall the command, keeping only a bounded prefix.
     child.stderr.on('data', collectStderr)
-    const finish = (code: number | null): void => {
+    child.on('close', (code) => {
       clearTimeout(timer)
       signal.removeEventListener('abort', onAbort)
       // No caller reads the output of a command stopped for its size or time; write() without end() drops a
@@ -69,11 +76,5 @@ export const runCedarloom: CedarloomRunner = (args, signal) =>
       const output = failure === 'too_large' || failure === 'timeout' ? '' : new StringDecoder('utf8').write(Buffer.concat(chunks))
       const stderr = new StringDecoder('utf8').write(Buffer.concat(errChunks))
       resolve({ failure: failure ?? (code === 0 ? null : 'failed'), exitStatus: failure === null ? code : null, output, stderr })
-    }
-    child.on('error', (error: NodeJS.ErrnoException) => {
-      failure ??= error.code === 'ENOENT' ? 'cedarloom-missing' : 'failed'
-      // A process that never started may emit no close: Node does not promise one after error.
-      if (child.pid === undefined) finish(null)
     })
-    child.on('close', finish)
   })
