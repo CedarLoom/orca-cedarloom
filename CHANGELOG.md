@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1](https://github.com/CedarLoom/orca-cedarloom/compare/v0.9.0...v0.9.1) (2026-12-17)
+
+
+### Bug fixes
+
+* settle cedarloom runs on every path and stop reads on deactivate ([#102](https://github.com/CedarLoom/orca-cedarloom/issues/102)) ([22d78ed](https://github.com/CedarLoom/orca-cedarloom/commit/22d78ed7f2f634e5f21edb7f69f3b0e708012425))
+
 ## [0.9.0](https://github.com/CedarLoom/orca-cedarloom/compare/v0.8.1...v0.9.0) (2026-12-17)
 
 
