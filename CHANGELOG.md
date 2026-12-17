@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.8.0](https://github.com/CedarLoom/orca-cedarloom/compare/v0.7.0...v0.8.0) (2026-12-17)
+
+
+### Features
+
+* answer an owner question from the Inbox ([#93](https://github.com/CedarLoom/orca-cedarloom/issues/93)) ([18df0a8](https://github.com/CedarLoom/orca-cedarloom/commit/18df0a8c30923d328c36ef89a73b163b7e10e99e))
+
+
+### Documentation
+
+* final pass docs for README and AGENTS ([#95](https://github.com/CedarLoom/orca-cedarloom/issues/95)) ([5f783a5](https://github.com/CedarLoom/orca-cedarloom/commit/5f783a5ad18b32479539841df18809aba2f8a94b))
+
 ## [0.7.0](https://github.com/CedarLoom/orca-cedarloom/compare/v0.6.0...v0.7.0) (2026-12-15)
 
 
