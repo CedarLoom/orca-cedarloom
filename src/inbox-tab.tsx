@@ -97,7 +97,8 @@ function TodoFailure(props: { failure: WorkFailure }) {
 
 function InboxNotices(props: { state: Snapshot }) {
   const { todo, todoPartial, jobs } = props.state
-  const sameMissing = !Array.isArray(todo) && !Array.isArray(jobs) && todo.code === 'cedarloom-missing' && jobs.code === 'cedarloom-missing'
+  // One failure stopped both reads: the CLI is missing, or its contract does not fit.
+  const shared = !Array.isArray(todo) && !Array.isArray(jobs) && (todo.command === 'capabilities' || (todo.code === 'cedarloom-missing' && jobs.code === 'cedarloom-missing'))
   return (
     <Stack gap="sm">
       {Array.isArray(todo) ? null : <TodoFailure failure={todo} />}
@@ -106,7 +107,7 @@ function InboxNotices(props: { state: Snapshot }) {
           Run cedarloom todo in a terminal to see which steps could not be read.
         </Callout>
       ) : null}
-      {Array.isArray(jobs) || sameMissing ? null : <CedarloomFailure failure={jobs} />}
+      {Array.isArray(jobs) || shared ? null : <CedarloomFailure failure={jobs} />}
     </Stack>
   )
 }

@@ -3,11 +3,17 @@
 /** Why a `cedarloom` run failed. `too_old`: the CLI has no such subcommand yet. */
 export type CommandFailure = 'cedarloom-missing' | 'timeout' | 'too_large' | 'too_old' | 'failed'
 
-/** Why a `cedarloom` read failed: a command failure, or `bad_output` for JSON of another shape. */
+/** The JSON contract of the `cedarloom` command the worker's parsers read (cli/README.md#json-contract in CedarLoom/cedarloom):
+ *  a command whose `capabilities --json` prints this major and at least this minor fits. */
+export const CLI_CONTRACT = { major: 1, minor: 0 } as const
+
+/** Why a `cedarloom` read failed: a command failure, `bad_output` for JSON of another shape, or `contract` when the JSON contract
+ *  `cedarloom capabilities --json` prints does not fit `CLI_CONTRACT`; then `contract` holds it as `major.minor`, null for none. */
 export type WorkFailure = {
-  command: 'todo' | 'overview' | 'queue' | 'tasks'
-  code: CommandFailure | 'bad_output'
+  command: 'capabilities' | 'todo' | 'overview' | 'queue' | 'tasks'
+  code: CommandFailure | 'bad_output' | 'contract'
   exitStatus: number | null
+  contract?: string | null
 }
 
 /** Allowed option letters for `cedarloom answer <owner/repo#n> <letter>`. */

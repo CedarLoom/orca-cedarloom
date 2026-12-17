@@ -1,12 +1,13 @@
 // Reads the local watcher and inbox: `cedarloom todo --json` and `cedarloom overview --json --since 1m`
 // on each refresh, and `cedarloom overview --json --since 1m`, `cedarloom queue --json` and
-// `cedarloom tasks --json --since 30d` for the Work tab. Also runs the one write command,
+// `cedarloom tasks --json --since 30d` for the Work tab, each only after `cedarloom capabilities --json`
+// prints a JSON contract that fits CLI_CONTRACT. Also runs the one write command,
 // `cedarloom answer <owner/repo#n> <letter>`, with a checked fixed argument array.
 // Fixed argument arrays run through runCedarloom (src/cedarloom-runner.ts), never through a shell.
 import { isAbsolute, resolve } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 import type { CedarloomRunner, CommandResult } from './cedarloom-runner'
-import type { AnswerLetter, AnswerOutcome, Snapshot, TodoStep, Work, WorkFailure, WorkHold, WorkJob, WorkStart, WorkTask } from './protocol'
+import { CLI_CONTRACT, type AnswerLetter, type AnswerOutcome, type Snapshot, type TodoStep, type Work, type WorkFailure, type WorkHold, type WorkJob, type WorkStart, type WorkTask } from './protocol'
 import { isAnswerLetter, isSafeQuestionId, parseStepQuestion } from './question-options'
 import { canonicalRepoRef } from './repo-ref'
 
@@ -14,6 +15,7 @@ import { canonicalRepoRef } from './repo-ref'
 export type WorkspaceEntry = { id: string; path: string; hostId: string | null }
 export type WorkspaceLister = (signal: AbortSignal) => Promise<readonly WorkspaceEntry[]>
 
+export const CAPABILITIES_ARGS = ['capabilities', '--json'] as const
 export const TODO_ARGS = ['todo', '--json'] as const
 // The panel shows no merges, so the overview reads those of the last minute only.
 export const OVERVIEW_ARGS = ['overview', '--json', '--since', '1m'] as const
@@ -194,7 +196,31 @@ function readTasks(result: CommandResult): WorkTask[] | WorkFailure {
   return tasks ?? { command: 'tasks', code: result.failure ?? 'bad_output', exitStatus: result.exitStatus }
 }
 
+/** The JSON contract a `capabilities --json` document names, or null for none. */
+function contractOf(data: Json): { major: number; minor: number } | null {
+  const contract = data['contract']
+  if (!isObject(contract)) return null
+  const { major, minor } = contract
+  return Number.isSafeInteger(major) && Number.isSafeInteger(minor) ? { major: Number(major), minor: Number(minor) } : null
+}
+
+/** Why the CLI cannot be read: it failed to answer `capabilities --json`, or its JSON contract (none before the contract; a CLI
+ *  without the command exits 2) does not fit CLI_CONTRACT. Null when it fits. */
+async function contractFailure(run: CedarloomRunner, signal: AbortSignal): Promise<WorkFailure | null> {
+  const result = await run(CAPABILITIES_ARGS, signal)
+  const { exitStatus } = result
+  const old = result.failure === 'failed' && exitStatus === 2
+  if (result.failure !== null && !old) return { command: 'capabilities', code: result.failure, exitStatus }
+  const data = old ? {} : json(result.output)
+  if (!isObject(data)) return { command: 'capabilities', code: 'bad_output', exitStatus }
+  const contract = contractOf(data)
+  if (contract !== null && contract.major === CLI_CONTRACT.major && contract.minor >= CLI_CONTRACT.minor) return null
+  return { command: 'capabilities', code: 'contract', exitStatus, contract: contract === null ? null : `${contract.major}.${contract.minor}` }
+}
+
 export async function readSnapshot(run: CedarloomRunner, now: () => number, signal: AbortSignal, listWorkspaces: WorkspaceLister): Promise<Snapshot> {
+  const mismatch = await contractFailure(run, signal)
+  if (mismatch !== null) return { status: 'cedarloom-failed', refreshedAt: now(), todo: mismatch, todoPartial: false, jobs: mismatch }
   const [todoRes, overviewRes] = await Promise.all([run(TODO_ARGS, signal), run(OVERVIEW_ARGS, signal)])
   const { todo, partial } = readTodo(todoRes)
   const overview = readable(overviewRes) ? parseOverview(overviewRes.output) : null
@@ -207,6 +233,8 @@ export async function readSnapshot(run: CedarloomRunner, now: () => number, sign
 }
 
 export async function readWork(run: CedarloomRunner, signal: AbortSignal, listWorkspaces: WorkspaceLister): Promise<Work> {
+  const mismatch = await contractFailure(run, signal)
+  if (mismatch !== null) return failed(mismatch)
   const [overview, queue, tasks] = await Promise.all([run(OVERVIEW_ARGS, signal), run(QUEUE_ARGS, signal), run(TASKS_ARGS, signal)])
   const work = readable(overview) ? parseOverview(overview.output) : null
   if (work === null) return failed({ command: 'overview', code: overview.failure ?? 'bad_output', exitStatus: overview.exitStatus })

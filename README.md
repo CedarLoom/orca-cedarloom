@@ -47,7 +47,8 @@ The plugin refreshes when Orca starts, when you open the panel, when you press R
 | The panel says | Do this |
 | --- | --- |
 | CedarLoom command line not found | Install it with `npm install --global @cedarloom/cli`, then press Refresh. Both tabs say this. |
-| Update CedarLoom | Update the command line with `cedarloom update` to list `todo` steps. |
+| Update CedarLoom | Update the command line with `cedarloom update`: it lacks `todo`, or prints no [JSON contract](https://github.com/CedarLoom/cedarloom/blob/main/cli/README.md#json-contract) or an older one than the 1.0 or later 1.x the panel reads, so the panel reads nothing else. |
+| Update this panel | The command line prints a JSON contract of a newer major than the panel reads; update this plugin. |
 | Inbox may be short | `cedarloom todo` could not read every step. Run `cedarloom todo` in a terminal to see why. |
 | Watcher not running | Start it with `cedarloom start` in a terminal. |
 | cedarloom `<command>` failed | Run that command (for example `cedarloom todo` or `cedarloom overview`) in a terminal to see why it failed, then press Refresh. |
@@ -55,6 +56,8 @@ The plugin refreshes when Orca starts, when you open the panel, when you press R
 ## What the plugin runs
 
 All commands run `cedarloom` directly in your home folder (never through a shell), stopped after 55 seconds or 16 MiB of output on stdout. Only `cedarloom answer` writes, and only after you confirm a button click in the Inbox.
+
+Before each refresh and each Work tab read, `cedarloom capabilities --json`: the panel reads on only when the JSON contract it prints is 1.0 or a later 1.x.
 
 On each refresh:
 
