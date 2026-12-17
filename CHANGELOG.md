@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/CedarLoom/orca-cedarloom/compare/v0.8.1...v0.9.0) (2026-12-17)
+
+
+### Features
+
+* read cedarloom only when its JSON contract fits, and name the contract it needs ([#100](https://github.com/CedarLoom/orca-cedarloom/issues/100)) ([921ee5a](https://github.com/CedarLoom/orca-cedarloom/commit/921ee5aebc13524ce9fa9ac8ceff51db9273e61c))
+
 ## [0.8.1](https://github.com/CedarLoom/orca-cedarloom/compare/v0.8.0...v0.8.1) (2026-12-17)
 
 
