@@ -2,7 +2,7 @@
 // finished tasks, from `cedarloom overview --json --since 1m`, `cedarloom queue --json` and
 // `cedarloom tasks --json --since 30d`. Read when the tab opens and on Refresh.
 import { atom, Badge, Callout, Heading, List, ListItem, plugin, read, RelativeTime, Row, set, Stack, Text, type OrcaNode } from 'orca'
-import { isRepoName, openOnGitHub, openRepoRef } from './github-links'
+import { isRepoName, openOnGitHub, openRepoRef, parseRepoRef } from './github-links'
 import { errorCode } from './host-errors'
 import { CLI_CONTRACT, type Work, type WorkFailure, type WorkHold, type WorkJob, type WorkStart, type WorkTask } from './protocol'
 
@@ -105,10 +105,15 @@ export function JobItem(props: { job: WorkJob }) {
   )
 }
 
+/** A row opens `at` on GitHub only when it names an issue or pull request; another is no button. */
+function openProps(at: string) {
+  return parseRepoRef(at) === null ? {} : { onPress: () => openRepoRef(at) }
+}
+
 function HoldItem(props: { hold: WorkHold }) {
   const { hold } = props
   return (
-    <ListItem title={hold.reason} description={hold.at} onPress={() => openRepoRef(hold.at)}>
+    <ListItem title={hold.reason} description={hold.at} {...openProps(hold.at)}>
       {hold.time === null ? null : <Text muted size="xs">Since <RelativeTime at={hold.time} /></Text>}
     </ListItem>
   )
@@ -118,7 +123,7 @@ function StartItem(props: { start: WorkStart; position: number }) {
   const { start } = props
   const at = start.number === null ? start.repo : `${start.repo}#${start.number}`
   return (
-    <ListItem title={start.title} description={`${props.position}. ${at}, ${start.class}, ${start.source}, ${start.priority} priority`} onPress={() => openRepoRef(at)}>
+    <ListItem title={start.title} description={`${props.position}. ${at}, ${start.class}, ${start.source}, ${start.priority} priority`} {...openProps(at)}>
       <Text muted size="xs">{start.held ?? 'Started'}</Text>
     </ListItem>
   )
@@ -166,7 +171,7 @@ function WorkLists(props: { work: Work }) {
       </Section>
       {work.unreached.length === 0 ? null : (
         <Section title="Queued, not reached by the last poll" empty="">
-          {work.unreached.map((at) => <ListItem title={at} onPress={() => openRepoRef(at)} />)}
+          {work.unreached.map((at) => <ListItem title={at} {...openProps(at)} />)}
         </Section>
       )}
       <Finished finished={work.finished} />

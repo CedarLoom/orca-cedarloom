@@ -24,6 +24,11 @@ const ENV = { ...process.env, NO_COLOR: '1' }
 
 export const runCedarloom: CedarloomRunner = (args, signal) =>
   new Promise((resolve) => {
+    // An aborted call starts no process: `answer` writes.
+    if (signal.aborted) {
+      resolve({ failure: 'failed', exitStatus: null, output: '', stderr: '' })
+      return
+    }
     // shortcut: without a shell, Windows cannot start npm's `cedarloom.cmd` shim; resolve the shim's target if Windows needs it.
     const child = spawn('cedarloom', [...args], { cwd: homedir(), env: ENV, windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'] })
     const chunks: Buffer[] = []
@@ -56,15 +61,19 @@ export const runCedarloom: CedarloomRunner = (args, signal) =>
     child.stdout.on('data', collect)
     // Read all stderr so a full pipe cannot stall the command, keeping only a bounded prefix.
     child.stderr.on('data', collectStderr)
-    child.on('error', (error: NodeJS.ErrnoException) => {
-      failure ??= error.code === 'ENOENT' ? 'cedarloom-missing' : 'failed'
-    })
-    child.on('close', (code) => {
+    const finish = (code: number | null): void => {
       clearTimeout(timer)
       signal.removeEventListener('abort', onAbort)
-      // write() without end() drops a character the cap cut in half.
-      const output = new StringDecoder('utf8').write(Buffer.concat(chunks))
+      // No caller reads the output of a command stopped for its size or time; write() without end() drops a
+      // character the cap cut in half.
+      const output = failure === 'too_large' || failure === 'timeout' ? '' : new StringDecoder('utf8').write(Buffer.concat(chunks))
       const stderr = new StringDecoder('utf8').write(Buffer.concat(errChunks))
       resolve({ failure: failure ?? (code === 0 ? null : 'failed'), exitStatus: failure === null ? code : null, output, stderr })
+    }
+    child.on('error', (error: NodeJS.ErrnoException) => {
+      failure ??= error.code === 'ENOENT' ? 'cedarloom-missing' : 'failed'
+      // A process that never started may emit no close: Node does not promise one after error.
+      if (child.pid === undefined) finish(null)
     })
+    child.on('close', finish)
   })

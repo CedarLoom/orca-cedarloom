@@ -70,7 +70,10 @@ export function setup(ctx: PanelContext): void {
         reconcileInboxAnswerState(last)
       }
     },
-    (error: unknown) => set(requestError, errorCode(error))
+    // A refresh that already answered shows its fresher state, not this failure.
+    (error: unknown) => {
+      if (read(snapshot).refreshedAt === null) set(requestError, errorCode(error))
+    }
   )
   refreshAll()
 }
