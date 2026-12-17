@@ -47,17 +47,17 @@ function ContractFailure(props: { contract: string | null }) {
 export function CedarloomFailure(props: { failure: WorkFailure }) {
   const { command, code, exitStatus, contract = null, message = '' } = props.failure
   if (code === 'contract') return <ContractFailure contract={contract} />
-  if (command === 'capabilities' && code === 'failed') {
-    return (
-      <Callout tone="warning" title="cedarloom capabilities failed">
-        {`${message === '' ? '' : `${message} `}Run cedarloom update, which brings the command line and its plugin to one version, or cedarloom doctor to see why, then press Refresh.`}
-      </Callout>
-    )
-  }
   if (code === 'cedarloom-missing') {
     return (
       <Callout tone="warning" title="CedarLoom command line not found">
         Install it with npm install --global @cedarloom/cli, then press Refresh.
+      </Callout>
+    )
+  }
+  if (command === 'capabilities') {
+    return (
+      <Callout tone="warning" title="cedarloom capabilities failed">
+        {`${message === '' ? '' : `${message} `}Error code: ${code}. Run cedarloom update, which brings the command line and its plugin to one version, or cedarloom doctor to see why, then press Refresh.`}
       </Callout>
     )
   }
