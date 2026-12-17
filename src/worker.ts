@@ -168,10 +168,11 @@ export function start(orca: OrcaWorkerApi, deps: WorkerDeps): void {
   }
   orca.panels.handle('cedarloom.snapshot', () => refresher.latest())
   orca.panels.handle('cedarloom.refresh', () => refresher.refresh())
-  orca.panels.handle('cedarloom.work', (_input, { signal }) => readWork(deps.cedarloom, signal, workspaces))
+  // A deactivate stops these reads too, not only the panel's own abort.
+  orca.panels.handle('cedarloom.work', (_input, { signal }) => readWork(deps.cedarloom, AbortSignal.any([controller.signal, signal]), workspaces))
   orca.panels.handle('cedarloom.focusTerminal', (input, { signal }) => {
     const workspaceId = validWorkspaceId(input)
-    return workspaceId === null ? { focused: false } : focusFirstTerminal(workspaceId, signal)
+    return workspaceId === null ? { focused: false } : focusFirstTerminal(workspaceId, AbortSignal.any([controller.signal, signal]))
   })
   orca.panels.handle('cedarloom.answer', (input) => runAnswer(input))
   orca.commands.register('cedarloom.showInbox', async () => {

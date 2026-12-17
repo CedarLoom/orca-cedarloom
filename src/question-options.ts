@@ -1,7 +1,7 @@
 // Parses and validates lettered question options (A to D) from a `cedarloom todo --json` step.
 // Supports structured `question` / `options` fields and formatted CedarLoom option lines in `reason`.
-// Schema violations (wrong JSON types) return undefined (`bad_output`); unsafe untrusted content
-// returns null so the step degrades safely to a plain link row without breaking the Inbox.
+// Wrong JSON types and unsafe untrusted content return null, so the step degrades safely to a plain
+// link row without breaking the Inbox.
 import type { AnswerLetter, QuestionOption } from './protocol'
 
 export const ANSWER_LETTERS: readonly AnswerLetter[] = ['A', 'B', 'C', 'D']
@@ -47,17 +47,17 @@ function validateContiguous(entries: readonly QuestionOption[]): QuestionOption[
   return ordered
 }
 
-type FieldCheck<T> = { kind: 'ok'; value: T } | { kind: 'ignore' } | { kind: 'bad-schema' }
+type FieldCheck<T> = { kind: 'ok'; value: T } | { kind: 'ignore' }
 
 function checkOptionalRecommended(value: unknown): FieldCheck<AnswerLetter | null> {
   if (value === undefined || value === null) return { kind: 'ok', value: null }
-  if (typeof value !== 'string') return { kind: 'bad-schema' }
+  if (typeof value !== 'string') return { kind: 'ignore' }
   return isAnswerLetter(value) ? { kind: 'ok', value } : { kind: 'ignore' }
 }
 
 function checkOptionalQuestionId(value: unknown): FieldCheck<string | null> {
   if (value === undefined || value === null) return { kind: 'ok', value: null }
-  if (typeof value !== 'string') return { kind: 'bad-schema' }
+  if (typeof value !== 'string') return { kind: 'ignore' }
   return isSafeQuestionId(value) ? { kind: 'ok', value } : { kind: 'ignore' }
 }
 
@@ -69,9 +69,9 @@ function buildOption(key: string, rawLabel: string, rec: boolean): FieldCheck<Qu
 
 function parseMapEntry(key: string, value: unknown, recommended: AnswerLetter | null): FieldCheck<QuestionOption> {
   if (typeof value === 'string') return buildOption(key, value, key === recommended)
-  if (!isObject(value) || typeof value['label'] !== 'string') return { kind: 'bad-schema' }
+  if (!isObject(value) || typeof value['label'] !== 'string') return { kind: 'ignore' }
   const isRec = value['recommended']
-  if (isRec !== undefined && typeof isRec !== 'boolean') return { kind: 'bad-schema' }
+  if (isRec !== undefined && typeof isRec !== 'boolean') return { kind: 'ignore' }
   return buildOption(key, value['label'], isRec === true || key === recommended)
 }
 
@@ -80,7 +80,6 @@ function parseOptionMap(raw: Record<string, unknown>, recommended: AnswerLetter 
   let ignored = false
   for (const [key, value] of Object.entries(raw)) {
     const parsed = parseMapEntry(key, value, recommended)
-    if (parsed.kind === 'bad-schema') return parsed
     if (parsed.kind === 'ignore') ignored = true
     else entries.push(parsed.value)
   }
@@ -90,9 +89,9 @@ function parseOptionMap(raw: Record<string, unknown>, recommended: AnswerLetter 
 }
 
 function parseOptionItem(item: unknown, recommended: AnswerLetter | null): FieldCheck<QuestionOption> {
-  if (!isObject(item) || typeof item['letter'] !== 'string' || typeof item['label'] !== 'string') return { kind: 'bad-schema' }
+  if (!isObject(item) || typeof item['letter'] !== 'string' || typeof item['label'] !== 'string') return { kind: 'ignore' }
   const isRec = item['recommended']
-  if (isRec !== undefined && typeof isRec !== 'boolean') return { kind: 'bad-schema' }
+  if (isRec !== undefined && typeof isRec !== 'boolean') return { kind: 'ignore' }
   if (!isAnswerLetter(item['letter'])) return { kind: 'ignore' }
   const label = cleanLabel(item['label'])
   return label === null ? { kind: 'ignore' } : { kind: 'ok', value: { letter: item['letter'], label, recommended: isRec === true || item['letter'] === recommended } }
@@ -103,7 +102,6 @@ function parseOptionList(raw: readonly unknown[], recommended: AnswerLetter | nu
   let ignored = false
   for (const item of raw) {
     const parsed = parseOptionItem(item, recommended)
-    if (parsed.kind === 'bad-schema') return parsed
     if (parsed.kind === 'ignore') ignored = true
     else entries.push(parsed.value)
   }
@@ -113,7 +111,7 @@ function parseOptionList(raw: readonly unknown[], recommended: AnswerLetter | nu
 }
 
 function parseOptionsValue(raw: unknown, rawRecommended: unknown): FieldCheck<QuestionOption[]> {
-  if (!Array.isArray(raw) && !isObject(raw)) return { kind: 'bad-schema' }
+  if (!Array.isArray(raw) && !isObject(raw)) return { kind: 'ignore' }
   const rec = checkOptionalRecommended(rawRecommended)
   if (rec.kind !== 'ok') return rec
   return Array.isArray(raw) ? parseOptionList(raw, rec.value) : parseOptionMap(raw, rec.value)
@@ -182,35 +180,31 @@ export type ParsedStepQuestion = {
   questionId?: string
 }
 
-function toParsed(options: FieldCheck<QuestionOption[]>, qid: FieldCheck<string | null>): ParsedStepQuestion | null | undefined {
-  if (options.kind === 'bad-schema' || qid.kind === 'bad-schema') return undefined
+function toParsed(options: FieldCheck<QuestionOption[]>, qid: FieldCheck<string | null>): ParsedStepQuestion | null {
   if (options.kind === 'ignore' || qid.kind === 'ignore') return null
   return qid.value === null ? { options: options.value } : { options: options.value, questionId: qid.value }
 }
 
-function parseQuestionObject(rawQuestion: unknown): ParsedStepQuestion | null | undefined {
-  if (!isObject(rawQuestion)) return undefined
-  const qid = checkOptionalQuestionId(rawQuestion['id'])
+function parseQuestionObject(rawQuestion: unknown): ParsedStepQuestion | null {
+  if (!isObject(rawQuestion)) return null
   const rawOpts = rawQuestion['options']
-  if (rawOpts === undefined || rawOpts === null) return qid.kind === 'bad-schema' ? undefined : null
-  const options = parseOptionsValue(rawOpts, rawQuestion['recommended'])
-  return toParsed(options, qid)
+  if (rawOpts === undefined || rawOpts === null) return null
+  return toParsed(parseOptionsValue(rawOpts, rawQuestion['recommended']), checkOptionalQuestionId(rawQuestion['id']))
 }
 
-function parseStepOptionsField(rawOptions: unknown, item: Record<string, unknown>): ParsedStepQuestion | null | undefined {
+function parseStepOptionsField(rawOptions: unknown, item: Record<string, unknown>): ParsedStepQuestion | null {
   const qid = checkOptionalQuestionId(item['questionId'])
   const options = parseOptionsValue(rawOptions, item['recommended'])
   return toParsed(options, qid)
 }
 
-/** Returns parsed options, null when absent or unsafe untrusted content, or undefined on JSON schema mismatch. */
-export function parseStepQuestion(item: Record<string, unknown>, reason: string): ParsedStepQuestion | null | undefined {
+/** Returns parsed options, or null when absent, of the wrong JSON types or unsafe untrusted content. */
+export function parseStepQuestion(item: Record<string, unknown>, reason: string): ParsedStepQuestion | null {
   const rawQuestion = item['question']
   if (rawQuestion !== undefined && rawQuestion !== null) return parseQuestionObject(rawQuestion)
   const rawOptions = item['options']
   if (rawOptions !== undefined && rawOptions !== null) return parseStepOptionsField(rawOptions, item)
   const qid = checkOptionalQuestionId(item['questionId'])
-  if (qid.kind === 'bad-schema') return undefined
   const fromReason = parseReasonOptions(reason)
   if (fromReason === null || qid.kind === 'ignore') return null
   return qid.value === null ? { options: fromReason } : { options: fromReason, questionId: qid.value }
