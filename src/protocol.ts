@@ -5,7 +5,7 @@ export type CommandFailure = 'cedarloom-missing' | 'timeout' | 'too_large' | 'to
 
 /** The JSON contracts of the `cedarloom` command the worker's parsers read (cli/README.md#json-contract in CedarLoom/cedarloom):
  *  a command whose `capabilities --json` prints one of these majors and at least this minor fits. */
-export const CLI_CONTRACT = { majors: [1, 2], minor: 0 } as const
+export const CLI_CONTRACT = { majors: [1, 2, 3], minor: 0 } as const
 
 /** Why a `cedarloom` read failed: a command failure, `bad_output` for JSON of another shape, or `contract` when the JSON contract
  *  `cedarloom capabilities --json` prints does not fit `CLI_CONTRACT`; then `contract` holds it as `major.minor`, null for none.
@@ -98,8 +98,8 @@ export type WorkTask = {
 }
 
 /** Whether the CLI reads issues and pull requests through GitHub (`providers` of `cedarloom capabilities --json`): the panel
- *  links an issue or pull request to github.com only then. */
-export type GitHubLinks = { issues: boolean; pulls: boolean }
+ *  links an issue or pull request only then, on `host`, the GitHub host the CLI's links lead to. */
+export type GitHubLinks = { issues: boolean; pulls: boolean; host: string }
 
 /** `cedarloom-failed`: both `todo` and `overview` failed, or `capabilities` stopped both. With `ok`, one of them or `todoPartial`
  *  may still report a partial read. */
@@ -130,7 +130,7 @@ export type Work = {
   github: GitHubLinks
 }
 
-export const NO_GITHUB: GitHubLinks = { issues: false, pulls: false }
+export const NO_GITHUB: GitHubLinks = { issues: false, pulls: false, host: 'github.com' }
 
 export function emptySnapshot(): Snapshot {
   return { status: 'not-loaded', refreshedAt: null, todo: [], todoPartial: false, jobs: [], github: NO_GITHUB }

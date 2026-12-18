@@ -1,5 +1,5 @@
-// Opens an issue or pull request on github.com. The URL is built from the checked repository name
-// and the number, never taken from CLI output.
+// Opens an issue or pull request on the CLI's GitHub host. The URL is built from the checked host, repository name
+// and number, never taken from CLI output.
 import { shell } from 'orca'
 import type { GitHubLinks } from './protocol'
 import { isRepoName } from './repo-ref'
@@ -12,12 +12,12 @@ const NEEDS = { issues: ['issues'], pull: ['pulls'], 'issue-or-pull': ['issues',
 
 export type LinkKind = keyof typeof NEEDS
 
-/** The action that opens an issue or pull request on github.com, or null when the CLI does not read that kind through GitHub
+/** The action that opens an issue or pull request on the CLI's GitHub host, or null when the CLI does not read that kind through GitHub
  *  or the name or number cannot be opened. */
 export function gitHubOpener(github: GitHubLinks, repo: string, kind: LinkKind, number: number): (() => Promise<void>) | null {
   if (!NEEDS[kind].every((provider) => github[provider]) || !isRepoName(repo) || !Number.isSafeInteger(number) || number < 1) return null
   const path = kind === 'pull' ? 'pull' : 'issues'
   return async () => {
-    await shell.openExternal(`https://github.com/${repo}/${path}/${number}`)
+    await shell.openExternal(`https://${github.host}/${repo}/${path}/${number}`)
   }
 }

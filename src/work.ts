@@ -199,10 +199,16 @@ function contractOf(data: Json): { major: number; minor: number } | null {
   return Number.isSafeInteger(major) && Number.isSafeInteger(minor) ? { major: Number(major), minor: Number(minor) } : null
 }
 
-/** Whether `providers` of a `capabilities --json` document names GitHub for issues and for pull requests. */
-function githubOf(data: Json): GitHubLinks {
+// A host name in lower case, with an optional port: the only form `githubHost` may take in a link.
+const HOST = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:[0-9]{1,5})?$/
+
+/** Whether `providers` of a `capabilities --json` document names GitHub for issues and for pull requests, and the GitHub host
+ *  its `githubHost` names: contract 3 added it, and a CLI of an earlier contract links to github.com. No links for another host form. */
+function githubOf(data: Json, major: number): GitHubLinks {
   const providers = data['providers']
-  return isObject(providers) ? { issues: providers['issues'] === 'github', pulls: providers['repository'] === 'github' } : NO_GITHUB
+  const host = major < 3 ? 'github.com' : data['githubHost']
+  if (!isObject(providers) || typeof host !== 'string' || !HOST.test(host)) return NO_GITHUB
+  return { issues: providers['issues'] === 'github', pulls: providers['repository'] === 'github', host }
 }
 
 /** What `capabilities --json` says: why the CLI cannot be read (it failed to answer, or its JSON contract, none before the
@@ -215,7 +221,7 @@ async function readCapabilities(run: CedarloomRunner, signal: AbortSignal): Prom
   const data = old ? {} : json(result.output)
   if (!isObject(data)) return { failure: { command: 'capabilities', code: 'bad_output', exitStatus } }
   const contract = contractOf(data)
-  if (contract !== null && CLI_CONTRACT.majors.some((major) => major === contract.major) && contract.minor >= CLI_CONTRACT.minor) return { github: githubOf(data) }
+  if (contract !== null && CLI_CONTRACT.majors.some((major) => major === contract.major) && contract.minor >= CLI_CONTRACT.minor) return { github: githubOf(data, contract.major) }
   return { failure: { command: 'capabilities', code: 'contract', exitStatus, contract: contract === null ? null : `${contract.major}.${contract.minor}` } }
 }
 

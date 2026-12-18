@@ -200,9 +200,9 @@ void test('the status bar command selects the Inbox tab', async () => {
   await worker.deactivate()
 })
 
-void test('a CLI of contract 1.x or 2.x fits, and the reads run', async () => {
+void test('a CLI of contract 1.x, 2.x or 3.x fits, and the reads run', async () => {
   await Promise.all(
-    [{ major: 1, minor: 0 }, { major: 2, minor: 0 }].map(async (contract) => {
+    [{ major: 1, minor: 0 }, { major: 2, minor: 0 }, { major: 3, minor: 0 }].map(async (contract) => {
       const { worker } = await mountWith({ capabilities: ok(JSON.stringify({ version: '0.50.0', contract })), todo: ok(TODO), overview: ok(OVERVIEW) })
       const snapshot = await worker.request('cedarloom.refresh')
       await worker.deactivate()
@@ -213,7 +213,7 @@ void test('a CLI of contract 1.x or 2.x fits, and the reads run', async () => {
 
 void test('a CLI with another contract major or no contract gets the contract failure, and no read runs', async () => {
   const cases: [CommandResult, string | null][] = [
-    [ok(JSON.stringify({ version: '2.0.0', contract: { major: 3, minor: 0 } })), '3.0'],
+    [ok(JSON.stringify({ version: '2.0.0', contract: { major: 4, minor: 0 } })), '4.0'],
     [ok(JSON.stringify({ version: '0.40.0', contract: { major: 0, minor: 9 } })), '0.9'],
     [ok(JSON.stringify({ version: '0.46.0' })), null],
     [{ failure: 'failed', exitStatus: 2, output: '' }, null]
@@ -256,18 +256,40 @@ void test('the Work read runs the overview, the queue and the tasks and passes o
       { repo: 'example-org/compass', issue: 3, pr: null, outcome: 'failed', score: 41, ended: Date.parse('2026-05-31T09:00:00Z'), toMerge: null },
       { repo: 'example-org/lantern', issue: 12, pr: 44, outcome: 'merged', score: 100, ended: Date.parse('2026-05-30T11:30:00Z'), toMerge: 90 * 60 * 1000 }
     ],
-    github: { issues: true, pulls: true }
+    github: { issues: true, pulls: true, host: 'github.com' }
   })
   assert.deepEqual(seen, [['capabilities', '--json'], ['overview', '--json', '--since', '1m'], ['queue', '--json'], ['tasks', '--json', '--since', '30d']])
   await worker.deactivate()
 })
 
-void test('the GitHub links follow the providers the CLI reads issues and pull requests through', async () => {
+void test('the GitHub links follow the providers the CLI reads issues and pull requests through, on the GitHub host it names', async () => {
   const providers = { repository: 'gitlab', issues: 'github' }
-  const capabilities = ok(JSON.stringify({ active: true, version: '0.50.0', contract: { major: 2, minor: 0 }, providers }))
-  const { worker } = await mountWith({ capabilities, todo: ok(TODO), overview: ok(OVERVIEW), queue: ok(QUEUE), tasks: ok(TASKS) })
-  assert.deepEqual((await worker.request('cedarloom.work')).github, { issues: true, pulls: false })
-  await worker.deactivate()
+  const links = async (contract: { major: number; minor: number }, githubHost?: string) => {
+    const capabilities = ok(JSON.stringify({ active: true, version: '0.50.0', contract, providers, githubHost }))
+    const { worker } = await mountWith({ capabilities, todo: ok(TODO), overview: ok(OVERVIEW), queue: ok(QUEUE), tasks: ok(TASKS) })
+    const { github } = await worker.request('cedarloom.work')
+    await worker.deactivate()
+    return github
+  }
+  const none = { issues: false, pulls: false, host: 'github.com' }
+  assert.deepEqual(
+    await Promise.all([
+      links({ major: 3, minor: 0 }, 'github.example.com'),
+      links({ major: 3, minor: 0 }, 'github.example.com:8443'),
+      links({ major: 2, minor: 0 }, 'github.example.com'),
+      links({ major: 3, minor: 0 }),
+      links({ major: 3, minor: 0 }, 'github.example.com/other'),
+      links({ major: 3, minor: 0 }, 'GitHub.Example.com')
+    ]),
+    [
+      { issues: true, pulls: false, host: 'github.example.com' },
+      { issues: true, pulls: false, host: 'github.example.com:8443' },
+      { issues: true, pulls: false, host: 'github.com' },
+      none,
+      none,
+      none
+    ]
+  )
 })
 
 void test('an overview that warned (exit status 1) still gives its rows', async () => {
@@ -312,7 +334,7 @@ for (const [name, tasks, finished] of TASKS_FAILURES) {
   })
 }
 
-const EMPTY_WORK = { watcherRunning: false, jobs: [], held: [], starts: [], unreached: [], finished: [], github: { issues: false, pulls: false } }
+const EMPTY_WORK = { watcherRunning: false, jobs: [], held: [], starts: [], unreached: [], finished: [], github: { issues: false, pulls: false, host: 'github.com' } }
 
 const WORK_FAILURES = [
   ['cedarloom missing', { capabilities: missing }, { command: 'capabilities', code: 'cedarloom-missing', exitStatus: null, message: '' }],
