@@ -97,6 +97,10 @@ export type WorkTask = {
   toMerge: number | null
 }
 
+/** Whether the CLI reads issues and pull requests through GitHub (`providers` of `cedarloom capabilities --json`): the panel
+ *  links an issue or pull request to github.com only then. */
+export type GitHubLinks = { issues: boolean; pulls: boolean }
+
 /** `cedarloom-failed`: both `todo` and `overview` failed, or `capabilities` stopped both. With `ok`, one of them or `todoPartial`
  *  may still report a partial read. */
 export type SnapshotStatus = 'not-loaded' | 'ok' | 'cedarloom-failed'
@@ -110,6 +114,7 @@ export type Snapshot = {
   todoPartial: boolean
   /** Active jobs from `cedarloom overview --json --since 1m`, or why reading them failed. */
   jobs: WorkJob[] | WorkFailure
+  github: GitHubLinks
 }
 
 /** The Work tab's data. `unreached`: queued issues (`owner/repo#n`) the watcher's last poll did not reach.
@@ -122,10 +127,13 @@ export type Work = {
   starts: WorkStart[]
   unreached: string[]
   finished: WorkTask[] | WorkFailure
+  github: GitHubLinks
 }
 
+export const NO_GITHUB: GitHubLinks = { issues: false, pulls: false }
+
 export function emptySnapshot(): Snapshot {
-  return { status: 'not-loaded', refreshedAt: null, todo: [], todoPartial: false, jobs: [] }
+  return { status: 'not-loaded', refreshedAt: null, todo: [], todoPartial: false, jobs: [], github: NO_GITHUB }
 }
 
 /** The Inbox items in a snapshot and whether a failed or warned read may have left items out. */

@@ -1,11 +1,22 @@
 // Opens an issue or pull request on github.com. The URL is built from the checked repository name
 // and the number, never taken from CLI output.
 import { shell } from 'orca'
+import type { GitHubLinks } from './protocol'
 import { isRepoName } from './repo-ref'
 
-export { isRepoName, parseRepoRef } from './repo-ref'
+export { parseRepoRef } from './repo-ref'
 
-export async function openOnGitHub(repo: string, kind: 'issues' | 'pull', number: number): Promise<void> {
-  if (!isRepoName(repo) || !Number.isSafeInteger(number) || number < 1) return
-  await shell.openExternal(`https://github.com/${repo}/${kind}/${number}`)
+// The providers each kind of number needs on GitHub. `issue-or-pull` is a number of either kind, such as a job's: GitHub's issues
+// page of a pull request's number opens the pull request.
+const NEEDS = { issues: ['issues'], pull: ['pulls'], 'issue-or-pull': ['issues', 'pulls'] } as const
+
+/** The action that opens an issue or pull request on github.com, or null when the CLI does not read that kind through GitHub
+ *  or the name or number cannot be opened. */
+
+export function gitHubOpener(github: GitHubLinks, repo: string, kind: keyof typeof NEEDS, number: number): (() => Promise<void>) | null {
+  if (!NEEDS[kind].every((provider) => github[provider]) || !isRepoName(repo) || !Number.isSafeInteger(number) || number < 1) return null
+  const path = kind === 'pull' ? 'pull' : 'issues'
+  return async () => {
+    await shell.openExternal(`https://github.com/${repo}/${path}/${number}`)
+  }
 }

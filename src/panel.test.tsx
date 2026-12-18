@@ -196,6 +196,18 @@ void test('a finished task opens its pull request, or its issue without one', as
   await view.unmount()
 })
 
+void test('with pull requests on another provider, only a finished task without one opens on GitHub', async () => {
+  const work = { ...fixtureWork(NOW), github: { issues: true, pulls: false } }
+  const host = mockHost({ requests: { 'cedarloom.snapshot': state(), 'cedarloom.refresh': state(), 'cedarloom.work': work }, storage: { tab: 'work' } })
+  const view = await mount(panel, { host })
+  // A job, a hold and a queued entry carry an issue or pull request number, so they open nothing.
+  const pressable = ['Cache parsed manifests; Split the settings page', 'not picked: it waits for the next batch, behind example-org/lantern#46', 'example-org/lantern#21', 'example-org/lantern issue #40, pull request #43']
+  assert.deepEqual(pressable.map((label) => view.find({ type: 'ListItem', label })?.props['onPress']), [undefined, undefined, undefined, undefined])
+  await view.press({ type: 'ListItem', label: 'example-org/compass issue #2' })
+  assert.deepEqual(view.host.callsOf('shell.openExternal'), [{ url: 'https://github.com/example-org/compass/issues/2' }])
+  await view.unmount()
+})
+
 void test('a matched job row focuses its Orca terminal, falls back to GitHub when focus fails, and unmatched rows open GitHub', async () => {
   const focusedWorkspaces: string[] = []
   let focusResult = true

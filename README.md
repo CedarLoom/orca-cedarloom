@@ -29,7 +29,7 @@ Then:
 
 The CedarLoom panel in Orca's right sidebar fills in, and a bell with a number appears in the status bar at the bottom of Orca.
 
-- **Inbox tab**: every open step from `cedarloom todo --json` (`gh-login`, `plugin-update`, `watcher`, `merge`, `owner`, `needs-owner`, `needs-human`, `owner-issue` and any later kinds) and every active job from `cedarloom overview --json --since 1m` whose status is `needs-you`. A step whose question has lettered options (`A` to `D`) shows them as buttons; clicking one asks to confirm before the worker runs `cedarloom answer <owner/repo#n> <letter>` and shows the result. A job row whose `worktree` matches a local Orca workspace focuses that workspace's first terminal (falling back to GitHub if the workspace has no terminal or focus fails); other items tied to a repository and number open on GitHub.
+- **Inbox tab**: every open step from `cedarloom todo --json` (`gh-login`, `plugin-update`, `watcher`, `merge`, `owner`, `needs-owner`, `needs-human`, `owner-issue` and any later kinds) and every active job from `cedarloom overview --json --since 1m` whose status is `needs-you`. A step whose question has lettered options (`A` to `D`) shows them as buttons; clicking one asks to confirm before the worker runs `cedarloom answer <owner/repo#n> <letter>` and shows the result. A job row whose `worktree` matches a local Orca workspace focuses that workspace's first terminal (falling back to GitHub if the workspace has no terminal or focus fails); other items tied to a repository and number open on GitHub. Issues open there only when `cedarloom capabilities --json` names `github` as its issue provider, pull requests only when it names `github` as its repository provider, and a job, hold or queued entry, whose number may be either, only when it names both; an item on another provider opens nothing.
 - **Work tab**, from the CedarLoom command line:
   - **In progress**: the watcher's jobs, each with its repository, issues or pull requests, session provider, status badge when waiting for you, and start time;
   - **Held**: what the watcher holds back, with its reason and since when;
@@ -37,7 +37,7 @@ The CedarLoom panel in Orca's right sidebar fills in, and a bell with a number a
   - **Queued, not reached by the last poll**: issues in your queue the watcher has not looked at yet;
   - **Recently finished**: the last ten tasks that finished in the last 30 days, newest first, each with its outcome, score and hours to merge.
 
-  A job row whose `worktree` matches a local Orca workspace focuses that workspace's first terminal; each other entry with an issue or pull request opens it on GitHub.
+  A job row whose `worktree` matches a local Orca workspace focuses that workspace's first terminal; each other entry with an issue or pull request opens it on GitHub, under the same provider rule as the Inbox. A security alert's start opens nothing, as its number is the alert's.
 - **Status bar**: the number of items in the Inbox, in the warning color while any are open or a read was partial. Click it (or run `CedarLoom: Show the inbox` from Orca's command palette) to switch the panel to the Inbox tab.
 
 The plugin refreshes when Orca starts, when you open the panel, when you press Refresh, and every 5 minutes. During Refresh, the last Inbox and Work data stay shown and only the header shows a spinner. The Work tab reads the watcher when you open the tab and when you press Refresh on it.
