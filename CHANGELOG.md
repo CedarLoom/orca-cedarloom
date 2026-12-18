@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.2](https://github.com/CedarLoom/orca-cedarloom/compare/v0.10.1...v0.10.2) (2026-12-18)
+
+
+### Documentation
+
+* write down the CI deviations from the shared checklist ([#121](https://github.com/CedarLoom/orca-cedarloom/issues/121)) ([c7c8ba9](https://github.com/CedarLoom/orca-cedarloom/commit/c7c8ba982a08df3e6e838adcb5092b62ccab7c62))
+
 ## [0.10.1](https://github.com/CedarLoom/orca-cedarloom/compare/v0.10.0...v0.10.1) (2026-12-18)
 
 
