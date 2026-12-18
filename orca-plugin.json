@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "cedarloom",
   "name": "CedarLoom",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "description": "Shows open CedarLoom owner steps and watcher work in Orca's sidebar.",
   "license": "MIT",
   "icon": "assets/icon.png",
