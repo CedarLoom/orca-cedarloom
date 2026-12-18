@@ -1,5 +1,5 @@
-// Opens an issue or pull request on the CLI's GitHub host. The URL is built from the checked host, repository name
-// and number, never taken from CLI output.
+// Opens an issue or pull request on the CLI's GitHub host. The URL is built from the repository name and number checked
+// here and the host src/work.ts checks from `githubHost`, never taken whole from CLI output.
 import { shell } from 'orca'
 import type { GitHubLinks } from './protocol'
 import { isRepoName } from './repo-ref'
