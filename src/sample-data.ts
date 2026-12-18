@@ -3,7 +3,7 @@ import { NO_GITHUB, type GitHubLinks, type Snapshot, type Work } from './protoco
 
 const HOUR = 60 * 60 * 1000
 // A CLI that reads issues and pull requests through GitHub.
-const GITHUB: GitHubLinks = { issues: true, pulls: true }
+const GITHUB: GitHubLinks = { issues: true, pulls: true, host: 'github.com' }
 
 function fixtureJobs(now: number): Snapshot['jobs'] & Work['jobs'] {
   return [

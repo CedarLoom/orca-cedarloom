@@ -208,7 +208,7 @@ void test('work rows follow the provider of their kind, and an alert start never
     mount(panel, { host: mockHost({ requests: { 'cedarloom.snapshot': state(), 'cedarloom.refresh': state(), 'cedarloom.work': { ...base, starts, github } }, storage: { tab: 'work' } }) })
 
   // Issues on GitHub, pull requests elsewhere: issue rows open; job, hold, follow-up, alert and PR task stay inert.
-  const issuesOnly = await mountWork({ issues: true, pulls: false })
+  const issuesOnly = await mountWork({ issues: true, pulls: false, host: 'github.com' })
   const unlinked = ['Cache parsed manifests; Split the settings page', 'not picked: it waits for the next batch, behind example-org/lantern#46', 'Review follow-up', 'dependabot alert', 'example-org/lantern issue #40, pull request #43']
   assert.deepEqual(unlinked.map((label) => issuesOnly.find({ type: 'ListItem', label })?.props['onPress']), [undefined, undefined, undefined, undefined, undefined])
   await issuesOnly.press({ type: 'ListItem', label: 'Move the tests to Vitest' })
@@ -224,15 +224,21 @@ void test('work rows follow the provider of their kind, and an alert start never
   await issuesOnly.unmount()
 
   // Pull requests on GitHub, issues elsewhere: follow-up opens its PR; issue rows stay inert.
-  const pullsOnly = await mountWork({ issues: false, pulls: true })
+  const pullsOnly = await mountWork({ issues: false, pulls: true, host: 'github.com' })
   assert.deepEqual(['Move the tests to Vitest', 'main red at 1234567', 'example-org/lantern#21', 'dependabot alert'].map((label) => pullsOnly.find({ type: 'ListItem', label })?.props['onPress']), [undefined, undefined, undefined, undefined])
   await pullsOnly.press({ type: 'ListItem', label: 'Review follow-up' })
   assert.deepEqual(pullsOnly.host.callsOf('shell.openExternal'), [{ url: 'https://github.com/example-org/harbor/pull/19' }])
   await pullsOnly.unmount()
 
-  // Both on GitHub: an alert start still opens nothing.
-  const both = await mountWork({ issues: true, pulls: true })
+  // Both on a GitHub host other than github.com: issues and pull requests open there; an alert start still opens nothing.
+  const both = await mountWork({ issues: true, pulls: true, host: 'github.example.com' })
   assert.equal(both.find({ type: 'ListItem', label: 'dependabot alert' })?.props['onPress'], undefined)
+  await both.press({ type: 'ListItem', label: 'example-org/lantern#21' })
+  await both.press({ type: 'ListItem', label: 'Review follow-up' })
+  assert.deepEqual(both.host.callsOf('shell.openExternal'), [
+    { url: 'https://github.example.com/example-org/lantern/issues/21' },
+    { url: 'https://github.example.com/example-org/harbor/pull/19' }
+  ])
   await both.unmount()
 })
 
