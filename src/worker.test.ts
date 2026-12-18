@@ -200,9 +200,20 @@ void test('the status bar command selects the Inbox tab', async () => {
   await worker.deactivate()
 })
 
+void test('a CLI of contract 1.x or 2.x fits, and the reads run', async () => {
+  await Promise.all(
+    [{ major: 1, minor: 0 }, { major: 2, minor: 0 }].map(async (contract) => {
+      const { worker } = await mountWith({ capabilities: ok(JSON.stringify({ version: '0.50.0', contract })), todo: ok(TODO), overview: ok(OVERVIEW) })
+      const snapshot = await worker.request('cedarloom.refresh')
+      await worker.deactivate()
+      assert.equal(snapshot.status, 'ok', JSON.stringify(contract))
+    })
+  )
+})
+
 void test('a CLI with another contract major or no contract gets the contract failure, and no read runs', async () => {
   const cases: [CommandResult, string | null][] = [
-    [ok(JSON.stringify({ version: '1.0.0', contract: { major: 2, minor: 0 } })), '2.0'],
+    [ok(JSON.stringify({ version: '2.0.0', contract: { major: 3, minor: 0 } })), '3.0'],
     [ok(JSON.stringify({ version: '0.40.0', contract: { major: 0, minor: 9 } })), '0.9'],
     [ok(JSON.stringify({ version: '0.46.0' })), null],
     [{ failure: 'failed', exitStatus: 2, output: '' }, null]
