@@ -279,12 +279,14 @@ void test('the GitHub links follow the providers the CLI reads issues and pull r
       links({ major: 2, minor: 0 }, 'github.example.com'),
       links({ major: 3, minor: 0 }),
       links({ major: 3, minor: 0 }, 'github.example.com/other'),
-      links({ major: 3, minor: 0 }, 'GitHub.Example.com')
+      links({ major: 3, minor: 0 }, 'GitHub.Example.com'),
+      links({ major: 3, minor: 0 }, 'github.example.com:99999')
     ]),
     [
       { issues: true, pulls: false, host: 'github.example.com' },
       { issues: true, pulls: false, host: 'github.example.com:8443' },
       { issues: true, pulls: false, host: 'github.com' },
+      none,
       none,
       none,
       none

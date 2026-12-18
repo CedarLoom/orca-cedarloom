@@ -199,7 +199,7 @@ function contractOf(data: Json): { major: number; minor: number } | null {
   return Number.isSafeInteger(major) && Number.isSafeInteger(minor) ? { major: Number(major), minor: Number(minor) } : null
 }
 
-// A host name in lower case, with an optional port: the only form `githubHost` may take in a link.
+// A host name in lower case, with an optional port, that a URL accepts (a port up to 65535): the only form `githubHost` may take in a link.
 const HOST = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:[0-9]{1,5})?$/
 
 /** Whether `providers` of a `capabilities --json` document names GitHub for issues and for pull requests, and the GitHub host
@@ -207,7 +207,7 @@ const HOST = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:
 function githubOf(data: Json, major: number): GitHubLinks {
   const providers = data['providers']
   const host = major < 3 ? 'github.com' : data['githubHost']
-  if (!isObject(providers) || typeof host !== 'string' || !HOST.test(host)) return NO_GITHUB
+  if (!isObject(providers) || typeof host !== 'string' || !HOST.test(host) || !URL.canParse(`https://${host}`)) return NO_GITHUB
   return { issues: providers['issues'] === 'github', pulls: providers['repository'] === 'github', host }
 }
 
