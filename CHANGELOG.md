@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.10.0](https://github.com/CedarLoom/orca-cedarloom/compare/v0.9.1...v0.10.0) (2026-12-18)
+
+
+### Features
+
+* the panel reads JSON contract 2 beside 1 ([#105](https://github.com/CedarLoom/orca-cedarloom/issues/105)) ([acc216e](https://github.com/CedarLoom/orca-cedarloom/commit/acc216e6bab3556320425d1aa4ba52243c330a34))
+
+
+### Bug fixes
+
+* link to GitHub only for the providers the CLI reads through GitHub ([#107](https://github.com/CedarLoom/orca-cedarloom/issues/107)) ([74bc5ee](https://github.com/CedarLoom/orca-cedarloom/commit/74bc5eea1c65d68f75c7fb95dd7291390b99f15d))
+* link work starts and queued entries by their own provider kind ([#109](https://github.com/CedarLoom/orca-cedarloom/issues/109)) ([192803b](https://github.com/CedarLoom/orca-cedarloom/commit/192803babbed01ced6a328c27f7d2ee0dd047f6a))
+
 ## [0.9.1](https://github.com/CedarLoom/orca-cedarloom/compare/v0.9.0...v0.9.1) (2026-12-17)
 
 
