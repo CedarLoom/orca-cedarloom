@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.1](https://github.com/CedarLoom/orca-cedarloom/compare/v0.10.0...v0.10.1) (2026-12-18)
+
+
+### Bug fixes
+
+* links open on the GitHub host the command line names, and the panel reads JSON contract 3 ([#110](https://github.com/CedarLoom/orca-cedarloom/issues/110)) ([aca050a](https://github.com/CedarLoom/orca-cedarloom/commit/aca050a74a01ba7a93434ce712323ca6cd517db5))
+
 ## [0.10.0](https://github.com/CedarLoom/orca-cedarloom/compare/v0.9.1...v0.10.0) (2026-12-18)
 
 
