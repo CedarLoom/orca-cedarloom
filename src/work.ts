@@ -209,7 +209,7 @@ async function contractFailure(run: CedarloomRunner, signal: AbortSignal): Promi
   const data = old ? {} : json(result.output)
   if (!isObject(data)) return { command: 'capabilities', code: 'bad_output', exitStatus }
   const contract = contractOf(data)
-  if (contract !== null && contract.major === CLI_CONTRACT.major && contract.minor >= CLI_CONTRACT.minor) return null
+  if (contract !== null && CLI_CONTRACT.majors.some((major) => major === contract.major) && contract.minor >= CLI_CONTRACT.minor) return null
   return { command: 'capabilities', code: 'contract', exitStatus, contract: contract === null ? null : `${contract.major}.${contract.minor}` }
 }
 

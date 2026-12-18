@@ -23,7 +23,7 @@ export default defineCheck({
   empty: { requests: answers(emptyOkSnapshot(now)), storage: { tab: 'inbox' } },
   work: { requests: { ...answers(normal), 'cedarloom.work': fixtureWork(now) }, storage: { tab: 'work' } },
   'contract-older': { requests: mismatch(null), storage: { tab: 'inbox' } },
-  'contract-newer': { requests: mismatch('2.0'), storage: { tab: 'work' } },
+  'contract-newer': { requests: mismatch('3.0'), storage: { tab: 'work' } },
   'partial-inbox': { requests: answers(partial), storage: { tab: 'inbox' } },
   'no-cedarloom': { requests: { ...answers(missingSnapshot()), 'cedarloom.work': missingCedarloom() }, storage: { tab: 'inbox' } },
   'refresh-failed': {

@@ -24,21 +24,22 @@ export async function loadWork(): Promise<void> {
   }
 }
 
-const READS = `${CLI_CONTRACT.major}.${CLI_CONTRACT.minor}`
+const READS = CLI_CONTRACT.majors.map((major) => `${major}.${CLI_CONTRACT.minor}`).join(' or ')
+const NEWEST = Math.max(...CLI_CONTRACT.majors)
 
 /** The JSON contract the CLI prints (null: none) does not fit the one this panel reads. */
 function ContractFailure(props: { contract: string | null }) {
   const { contract } = props
-  if (contract !== null && Number(contract.split('.')[0]) > CLI_CONTRACT.major) {
+  if (contract !== null && Number(contract.split('.')[0]) > NEWEST) {
     return (
       <Callout tone="warning" title="Update this panel">
-        {`The CedarLoom command line prints JSON contract ${contract}, newer than the contract ${READS} this panel reads. Update the CedarLoom Orca plugin, then press Refresh.`}
+        {`The CedarLoom command line prints JSON contract ${contract}, newer than the contracts ${READS} this panel reads. Update the CedarLoom Orca plugin, then press Refresh.`}
       </Callout>
     )
   }
   return (
     <Callout tone="warning" title="Update CedarLoom">
-      {`This panel reads JSON contract ${READS} or a later ${CLI_CONTRACT.major}.x of the CedarLoom command line, which prints ${contract === null ? 'no contract' : `contract ${contract}`}. Update it with cedarloom update, then press Refresh.`}
+      {`This panel reads JSON contract ${READS}, or a later minor of either, of the CedarLoom command line, which prints ${contract === null ? 'no contract' : `contract ${contract}`}. Update it with cedarloom update, then press Refresh.`}
     </Callout>
   )
 }
