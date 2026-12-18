@@ -7,7 +7,7 @@
 import { isAbsolute, resolve } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 import type { CedarloomRunner, CommandResult } from './cedarloom-runner'
-import { CLI_CONTRACT, type AnswerLetter, type AnswerOutcome, type Snapshot, type TodoStep, type Work, type WorkFailure, type WorkHold, type WorkJob, type WorkStart, type WorkTask } from './protocol'
+import { CLI_CONTRACT, NO_GITHUB, type AnswerLetter, type GitHubLinks, type AnswerOutcome, type Snapshot, type TodoStep, type Work, type WorkFailure, type WorkHold, type WorkJob, type WorkStart, type WorkTask } from './protocol'
 import { isAnswerLetter, isSafeQuestionId, parseStepQuestion } from './question-options'
 import { canonicalRepoRef } from './repo-ref'
 
@@ -173,7 +173,7 @@ function parseTasks(output: string): WorkTask[] | null {
 }
 
 function failed(failure: WorkFailure): Work {
-  return { failure, watcherRunning: false, jobs: [], held: [], starts: [], unreached: [], finished: [] }
+  return { failure, watcherRunning: false, jobs: [], held: [], starts: [], unreached: [], finished: [], github: NO_GITHUB }
 }
 
 /** The CLI warns on stderr and exits 1 when one of its reads (GitHub, the start order, an owner's
@@ -199,23 +199,32 @@ function contractOf(data: Json): { major: number; minor: number } | null {
   return Number.isSafeInteger(major) && Number.isSafeInteger(minor) ? { major: Number(major), minor: Number(minor) } : null
 }
 
-/** Why the CLI cannot be read: it failed to answer `capabilities --json`, or its JSON contract (none before the contract; a CLI
- *  without the command exits 2) does not fit CLI_CONTRACT. Null when it fits. */
-async function contractFailure(run: CedarloomRunner, signal: AbortSignal): Promise<WorkFailure | null> {
+/** Whether `providers` of a `capabilities --json` document names GitHub for issues and for pull requests. */
+function githubOf(data: Json): GitHubLinks {
+  const providers = data['providers']
+  return isObject(providers) ? { issues: providers['issues'] === 'github', pulls: providers['repository'] === 'github' } : NO_GITHUB
+}
+
+/** What `capabilities --json` says: why the CLI cannot be read (it failed to answer, or its JSON contract, none before the
+ *  contract and a CLI without the command exits 2, does not fit CLI_CONTRACT), else where it reads issues and pull requests. */
+async function readCapabilities(run: CedarloomRunner, signal: AbortSignal): Promise<{ failure: WorkFailure } | { github: GitHubLinks }> {
   const result = await run(CAPABILITIES_ARGS, signal)
   const { exitStatus } = result
   const old = result.failure === 'failed' && exitStatus === 2
-  if (result.failure !== null && !old) return { command: 'capabilities', code: result.failure, exitStatus, message: firstSafeLine(result.stderr) }
+  if (result.failure !== null && !old) return { failure: { command: 'capabilities', code: result.failure, exitStatus, message: firstSafeLine(result.stderr) } }
   const data = old ? {} : json(result.output)
-  if (!isObject(data)) return { command: 'capabilities', code: 'bad_output', exitStatus }
+  if (!isObject(data)) return { failure: { command: 'capabilities', code: 'bad_output', exitStatus } }
   const contract = contractOf(data)
-  if (contract !== null && CLI_CONTRACT.majors.some((major) => major === contract.major) && contract.minor >= CLI_CONTRACT.minor) return null
-  return { command: 'capabilities', code: 'contract', exitStatus, contract: contract === null ? null : `${contract.major}.${contract.minor}` }
+  if (contract !== null && CLI_CONTRACT.majors.some((major) => major === contract.major) && contract.minor >= CLI_CONTRACT.minor) return { github: githubOf(data) }
+  return { failure: { command: 'capabilities', code: 'contract', exitStatus, contract: contract === null ? null : `${contract.major}.${contract.minor}` } }
 }
 
 export async function readSnapshot(run: CedarloomRunner, now: () => number, signal: AbortSignal, listWorkspaces: WorkspaceLister): Promise<Snapshot> {
-  const mismatch = await contractFailure(run, signal)
-  if (mismatch !== null) return { status: 'cedarloom-failed', refreshedAt: now(), todo: mismatch, todoPartial: false, jobs: mismatch }
+  const capabilities = await readCapabilities(run, signal)
+  if ('failure' in capabilities) {
+    const { failure } = capabilities
+    return { status: 'cedarloom-failed', refreshedAt: now(), todo: failure, todoPartial: false, jobs: failure, github: NO_GITHUB }
+  }
   const [todoRes, overviewRes] = await Promise.all([run(TODO_ARGS, signal), run(OVERVIEW_ARGS, signal)])
   const { todo, partial } = readTodo(todoRes)
   const overview = readable(overviewRes) ? parseOverview(overviewRes.output) : null
@@ -224,19 +233,19 @@ export async function readSnapshot(run: CedarloomRunner, now: () => number, sign
       ? { command: 'overview', code: overviewRes.failure ?? 'bad_output', exitStatus: overviewRes.exitStatus }
       : await attachWorkspaces(overview.jobs, listWorkspaces, signal)
   const status: Snapshot['status'] = !Array.isArray(todo) && !Array.isArray(jobs) ? 'cedarloom-failed' : 'ok'
-  return { status, refreshedAt: now(), todo, todoPartial: partial, jobs }
+  return { status, refreshedAt: now(), todo, todoPartial: partial, jobs, github: capabilities.github }
 }
 
 export async function readWork(run: CedarloomRunner, signal: AbortSignal, listWorkspaces: WorkspaceLister): Promise<Work> {
-  const mismatch = await contractFailure(run, signal)
-  if (mismatch !== null) return failed(mismatch)
+  const capabilities = await readCapabilities(run, signal)
+  if ('failure' in capabilities) return failed(capabilities.failure)
   const [overview, queue, tasks] = await Promise.all([run(OVERVIEW_ARGS, signal), run(QUEUE_ARGS, signal), run(TASKS_ARGS, signal)])
   const work = readable(overview) ? parseOverview(overview.output) : null
   if (work === null) return failed({ command: 'overview', code: overview.failure ?? 'bad_output', exitStatus: overview.exitStatus })
   const order = readable(queue) ? parseQueue(queue.output) : null
   if (order === null) return failed({ command: 'queue', code: queue.failure ?? 'bad_output', exitStatus: queue.exitStatus })
   const jobs = await attachWorkspaces(work.jobs, listWorkspaces, signal)
-  return { failure: null, watcherRunning: work.watcherRunning, jobs, held: work.held, ...order, finished: readTasks(tasks) }
+  return { failure: null, watcherRunning: work.watcherRunning, jobs, held: work.held, ...order, finished: readTasks(tasks), github: capabilities.github }
 }
 
 const MAX_MESSAGE_LENGTH = 240

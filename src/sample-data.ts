@@ -1,7 +1,9 @@
 // Invented data for src/panel.check.ts and the panel tests: no real repository, issue or person.
-import type { Snapshot, Work } from './protocol'
+import { NO_GITHUB, type GitHubLinks, type Snapshot, type Work } from './protocol'
 
 const HOUR = 60 * 60 * 1000
+// A CLI that reads issues and pull requests through GitHub.
+const GITHUB: GitHubLinks = { issues: true, pulls: true }
 
 function fixtureJobs(now: number): Snapshot['jobs'] & Work['jobs'] {
   return [
@@ -30,7 +32,8 @@ export function fixtureSnapshot(now: number): Snapshot {
       { kind: 'plugin-update', target: '', reason: 'cedarloom 0.37.0 is installed, 0.38.0 is released', command: ['cedarloom', 'update'] }
     ],
     todoPartial: false,
-    jobs: fixtureJobs(now)
+    jobs: fixtureJobs(now),
+    github: GITHUB
   }
 }
 
@@ -40,7 +43,8 @@ export function emptyOkSnapshot(now: number): Snapshot {
     refreshedAt: now - 60 * 1000,
     todo: [],
     todoPartial: false,
-    jobs: []
+    jobs: [],
+    github: GITHUB
   }
 }
 
@@ -50,7 +54,8 @@ export function missingSnapshot(): Snapshot {
     refreshedAt: null,
     todo: { command: 'capabilities', code: 'cedarloom-missing', exitStatus: null },
     todoPartial: false,
-    jobs: { command: 'capabilities', code: 'cedarloom-missing', exitStatus: null }
+    jobs: { command: 'capabilities', code: 'cedarloom-missing', exitStatus: null },
+    github: NO_GITHUB
   }
 }
 
@@ -69,7 +74,8 @@ export function fixtureWork(now: number): Work {
       { repo: 'example-org/lantern', issue: 40, pr: 43, outcome: 'merged', score: 92, ended: now - 3 * HOUR, toMerge: 90 * 60 * 1000 },
       { repo: 'example-org/compass', issue: 2, pr: null, outcome: 'failed', score: 41, ended: now - 20 * HOUR, toMerge: null },
       { repo: 'example-org/harbor', issue: null, pr: 11, outcome: 'merged', score: 67, ended: now - 2 * 24 * HOUR, toMerge: 26 * HOUR }
-    ]
+    ],
+    github: GITHUB
   }
 }
 
@@ -81,6 +87,7 @@ export function missingCedarloom(): Work {
     held: [],
     starts: [],
     unreached: [],
-    finished: []
+    finished: [],
+    github: NO_GITHUB
   }
 }

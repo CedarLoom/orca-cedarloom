@@ -2,9 +2,9 @@
 // finished tasks, from `cedarloom overview --json --since 1m`, `cedarloom queue --json` and
 // `cedarloom tasks --json --since 30d`. Read when the tab opens and on Refresh.
 import { atom, Badge, Callout, Heading, List, ListItem, plugin, read, RelativeTime, Row, set, Stack, Text, type OrcaNode } from 'orca'
-import { isRepoName, openOnGitHub, parseRepoRef } from './github-links'
+import { gitHubOpener, parseRepoRef } from './github-links'
 import { errorCode } from './host-errors'
-import { CLI_CONTRACT, type Work, type WorkFailure, type WorkHold, type WorkJob, type WorkStart, type WorkTask } from './protocol'
+import { CLI_CONTRACT, type GitHubLinks, type Work, type WorkFailure, type WorkHold, type WorkJob, type WorkStart, type WorkTask } from './protocol'
 
 type WorkView = { loading: boolean; work: Work | null; error: string | null }
 
@@ -67,7 +67,7 @@ export function CedarloomFailure(props: { failure: WorkFailure }) {
 
 let focusPress = 0
 
-async function pressJob(job: WorkJob, workspaceId: string): Promise<void> {
+async function pressJob(workspaceId: string, open: (() => Promise<void>) | null): Promise<void> {
   const press = ++focusPress
   try {
     const { focused } = await plugin.request('cedarloom.focusTerminal', { workspaceId })
@@ -75,28 +75,25 @@ async function pressJob(job: WorkJob, workspaceId: string): Promise<void> {
   } catch {
     if (press !== focusPress) return
   }
-  const firstNumber = job.numbers[0]
-  if (firstNumber !== undefined) await openOnGitHub(job.repo, 'issues', firstNumber)
+  await open?.()
 }
 
-function jobActionProps(job: WorkJob) {
+function jobActionProps(job: WorkJob, github: GitHubLinks) {
+  const firstNumber = job.numbers[0]
+  const open = firstNumber === undefined ? null : gitHubOpener(github, job.repo, 'issues', firstNumber)
   if (job.workspaceId !== null) {
     const { workspaceId } = job
-    return { icon: 'terminal' as const, onPress: () => pressJob(job, workspaceId) }
+    return { icon: 'terminal' as const, onPress: () => pressJob(workspaceId, open) }
   }
-  const firstNumber = job.numbers[0]
-  if (firstNumber !== undefined && isRepoName(job.repo)) {
-    return { icon: 'open-external' as const, onPress: () => openOnGitHub(job.repo, 'issues', firstNumber) }
-  }
-  return {}
+  return open === null ? {} : { icon: 'open-external' as const, onPress: open }
 }
 
-export function JobItem(props: { job: WorkJob }) {
-  const { job } = props
+export function JobItem(props: { job: WorkJob; github: GitHubLinks }) {
+  const { job, github } = props
   const items = job.numbers.map((n) => `#${n}`).join(', ')
   const refText = items === '' ? job.repo : `${job.repo} ${items}`
   return (
-    <ListItem title={job.titles.filter((t) => t !== '').join('; ') || refText} description={`${job.kind}, ${refText}`} {...jobActionProps(job)}>
+    <ListItem title={job.titles.filter((t) => t !== '').join('; ') || refText} description={`${job.kind}, ${refText}`} {...jobActionProps(job, github)}>
       <Row gap="xs" wrap>
         {job.status === 'needs-you' ? <Badge tone="warning">needs-you</Badge> : null}
         {job.sessionProvider === '' ? null : <Badge tone="neutral">{job.sessionProvider}</Badge>}
@@ -106,48 +103,50 @@ export function JobItem(props: { job: WorkJob }) {
   )
 }
 
-/** A row opens `at` on GitHub only when it names an issue or pull request; another is no button. */
-function openProps(at: string) {
+/** A row opens `at` on GitHub only when it names an issue and the CLI reads issues there; another is no button. */
+function openProps(at: string, github: GitHubLinks) {
   const ref = parseRepoRef(at)
-  return ref === null ? {} : { onPress: () => openOnGitHub(ref.repo, 'issues', ref.number) }
+  const open = ref === null ? null : gitHubOpener(github, ref.repo, 'issues', ref.number)
+  return open === null ? {} : { onPress: open }
 }
 
-function HoldItem(props: { hold: WorkHold }) {
+function HoldItem(props: { hold: WorkHold; github: GitHubLinks }) {
   const { hold } = props
   return (
-    <ListItem title={hold.reason} description={hold.at} {...openProps(hold.at)}>
+    <ListItem title={hold.reason} description={hold.at} {...openProps(hold.at, props.github)}>
       {hold.time === null ? null : <Text muted size="xs">Since <RelativeTime at={hold.time} /></Text>}
     </ListItem>
   )
 }
 
-function StartItem(props: { start: WorkStart; position: number }) {
+function StartItem(props: { start: WorkStart; position: number; github: GitHubLinks }) {
   const { start } = props
   const at = start.number === null ? start.repo : `${start.repo}#${start.number}`
   return (
-    <ListItem title={start.title} description={`${props.position}. ${at}, ${start.class}, ${start.source}, ${start.priority} priority`} {...openProps(at)}>
+    <ListItem title={start.title} description={`${props.position}. ${at}, ${start.class}, ${start.source}, ${start.priority} priority`} {...openProps(at, props.github)}>
       <Text muted size="xs">{start.held ?? 'Started'}</Text>
     </ListItem>
   )
 }
 
-function TaskItem(props: { task: WorkTask }) {
+function TaskItem(props: { task: WorkTask; github: GitHubLinks }) {
   const { task } = props
   const refs = [task.issue === null ? '' : `issue #${task.issue}`, task.pr === null ? '' : `pull request #${task.pr}`].filter((r) => r !== '').join(', ')
   const toMerge = task.toMerge === null ? '' : `, ${(task.toMerge / 3_600_000).toFixed(1)} h to merge`
-  // A task that ended without a pull request opens its issue; one with neither opens nothing.
+  // A task that ended without a pull request opens its issue; one with neither, or one GitHub does not serve, opens nothing.
   const [kind, number] = task.pr === null ? (['issues', task.issue] as const) : (['pull', task.pr] as const)
+  const open = number === null ? null : gitHubOpener(props.github, task.repo, kind, number)
   return (
-    <ListItem title={`${task.repo} ${refs}`.trimEnd()} description={`${task.outcome}, score ${task.score}${toMerge}`} disabled={number === null} onPress={() => openOnGitHub(task.repo, kind, number ?? 0)}>
+    <ListItem title={`${task.repo} ${refs}`.trimEnd()} description={`${task.outcome}, score ${task.score}${toMerge}`} disabled={open === null} {...(open === null ? {} : { onPress: open })}>
       <Text muted size="xs">Finished <RelativeTime at={task.ended} /></Text>
     </ListItem>
   )
 }
 
-function Finished(props: { finished: WorkTask[] | WorkFailure }) {
-  const { finished } = props
+function Finished(props: { finished: WorkTask[] | WorkFailure; github: GitHubLinks }) {
+  const { finished, github } = props
   if (Array.isArray(finished)) {
-    return <Section title="Recently finished" empty="No task finished in the last 30 days.">{finished.map((task) => <TaskItem task={task} />)}</Section>
+    return <Section title="Recently finished" empty="No task finished in the last 30 days.">{finished.map((task) => <TaskItem task={task} github={github} />)}</Section>
   }
   return <CedarloomFailure failure={finished} />
 }
@@ -163,20 +162,21 @@ function Section(props: { title: string; empty: string; children: OrcaNode[] }) 
 
 function WorkLists(props: { work: Work }) {
   const { work } = props
+  const { github } = work
   return (
     <Stack gap="md">
       {work.watcherRunning ? null : <Callout tone="warning" title="Watcher not running">Start it with cedarloom start in a terminal.</Callout>}
-      <Section title="In progress" empty="No job runs.">{work.jobs.map((job) => <JobItem job={job} />)}</Section>
-      <Section title="Held" empty="Nothing is held.">{work.held.map((hold) => <HoldItem hold={hold} />)}</Section>
+      <Section title="In progress" empty="No job runs.">{work.jobs.map((job) => <JobItem job={job} github={github} />)}</Section>
+      <Section title="Held" empty="Nothing is held.">{work.held.map((hold) => <HoldItem hold={hold} github={github} />)}</Section>
       <Section title="Start order" empty="Nothing waits to start.">
-        {work.starts.map((start, i) => <StartItem start={start} position={i + 1} />)}
+        {work.starts.map((start, i) => <StartItem start={start} position={i + 1} github={github} />)}
       </Section>
       {work.unreached.length === 0 ? null : (
         <Section title="Queued, not reached by the last poll" empty="">
-          {work.unreached.map((at) => <ListItem title={at} {...openProps(at)} />)}
+          {work.unreached.map((at) => <ListItem title={at} {...openProps(at, github)} />)}
         </Section>
       )}
-      <Finished finished={work.finished} />
+      <Finished finished={work.finished} github={github} />
     </Stack>
   )
 }

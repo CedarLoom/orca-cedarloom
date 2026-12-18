@@ -55,7 +55,7 @@ const TASKS = `[
 ]`
 
 // Shaped from `cedarloom capabilities --json`, shortened to the fields the worker reads.
-const CAPABILITIES = JSON.stringify({ active: true, version: '0.47.0', contract: { major: 1, minor: 1 } })
+const CAPABILITIES = JSON.stringify({ active: true, version: '0.47.0', contract: { major: 1, minor: 1 }, providers: { repository: 'github', issues: 'github' } })
 
 // A CLI whose contract fits unless `answers` gives `capabilities`; a command it does not answer exits 2.
 function fakeCedarloom(answers: Record<string, CommandResult>): { cedarloom: CedarloomRunner; seen: string[][] } {
@@ -255,9 +255,18 @@ void test('the Work read runs the overview, the queue and the tasks and passes o
       { repo: 'example-org/harbor', issue: null, pr: 40, outcome: 'merged', score: 67, ended: Date.parse('2026-06-01T12:00:00Z'), toMerge: 26 * 60 * 60 * 1000 },
       { repo: 'example-org/compass', issue: 3, pr: null, outcome: 'failed', score: 41, ended: Date.parse('2026-05-31T09:00:00Z'), toMerge: null },
       { repo: 'example-org/lantern', issue: 12, pr: 44, outcome: 'merged', score: 100, ended: Date.parse('2026-05-30T11:30:00Z'), toMerge: 90 * 60 * 1000 }
-    ]
+    ],
+    github: { issues: true, pulls: true }
   })
   assert.deepEqual(seen, [['capabilities', '--json'], ['overview', '--json', '--since', '1m'], ['queue', '--json'], ['tasks', '--json', '--since', '30d']])
+  await worker.deactivate()
+})
+
+void test('the GitHub links follow the providers the CLI reads issues and pull requests through', async () => {
+  const providers = { repository: 'gitlab', issues: 'github' }
+  const capabilities = ok(JSON.stringify({ active: true, version: '0.50.0', contract: { major: 2, minor: 0 }, providers }))
+  const { worker } = await mountWith({ capabilities, todo: ok(TODO), overview: ok(OVERVIEW), queue: ok(QUEUE), tasks: ok(TASKS) })
+  assert.deepEqual((await worker.request('cedarloom.work')).github, { issues: true, pulls: false })
   await worker.deactivate()
 })
 
@@ -303,7 +312,7 @@ for (const [name, tasks, finished] of TASKS_FAILURES) {
   })
 }
 
-const EMPTY_WORK = { watcherRunning: false, jobs: [], held: [], starts: [], unreached: [], finished: [] }
+const EMPTY_WORK = { watcherRunning: false, jobs: [], held: [], starts: [], unreached: [], finished: [], github: { issues: false, pulls: false } }
 
 const WORK_FAILURES = [
   ['cedarloom missing', { capabilities: missing }, { command: 'capabilities', code: 'cedarloom-missing', exitStatus: null, message: '' }],

@@ -1,9 +1,9 @@
 // The Inbox tab: open owner steps from `cedarloom todo --json` and active jobs with status
 // `needs-you` from `cedarloom overview --json --since 1m`. Untrusted text goes into text props only.
 import { atom, Badge, Box, Button, Callout, EmptyState, IconButton, List, ListItem, plugin, read, Row, set, Spinner, Stack, Text } from 'orca'
-import { openOnGitHub, parseRepoRef } from './github-links'
+import { gitHubOpener, parseRepoRef } from './github-links'
 import { errorCode } from './host-errors'
-import { inboxOf, type AnswerOutcome, type QuestionOption, type Snapshot, type TodoStep } from './protocol'
+import { inboxOf, type AnswerOutcome, type GitHubLinks, type QuestionOption, type Snapshot, type TodoStep } from './protocol'
 import { CedarloomFailure, JobItem } from './work-tab'
 
 type PendingChoice = { key: string; fingerprint: string; option: QuestionOption }
@@ -135,8 +135,9 @@ function ConfirmAnswer(props: { step: TodoStep; pending: PendingChoice; busy: bo
   )
 }
 
-function OptionedTodoItem(props: { step: TodoStep; options: readonly QuestionOption[]; repoRef: { repo: string; number: number } }) {
+function OptionedTodoItem(props: { step: TodoStep; options: readonly QuestionOption[]; repoRef: { repo: string; number: number }; github: GitHubLinks }) {
   const { step, options, repoRef } = props
+  const open = gitHubOpener(props.github, repoRef.repo, linkKindOf(step.kind), repoRef.number)
   const key = stepKeyOf(step)
   const fingerprint = questionFingerprint(step)
   const pending = read(pendingChoice)
@@ -150,7 +151,7 @@ function OptionedTodoItem(props: { step: TodoStep; options: readonly QuestionOpt
       <Stack gap="xs">
         <Row gap="xs" align="center" wrap>
           <Badge tone={step.kind === 'merge' ? 'success' : 'warning'}>{step.kind}</Badge>
-          <IconButton icon="open-external" label="Open on GitHub" size="xs" variant="ghost" onPress={() => openOnGitHub(repoRef.repo, linkKindOf(step.kind), repoRef.number)} />
+          {open === null ? null : <IconButton icon="open-external" label="Open on GitHub" size="xs" variant="ghost" onPress={open} />}
           {command === null ? null : <Text muted size="xs">{`Run: ${command}`}</Text>}
         </Row>
         <Row gap="xs" wrap>
@@ -167,15 +168,16 @@ function OptionedTodoItem(props: { step: TodoStep; options: readonly QuestionOpt
   )
 }
 
-function TodoItem(props: { step: TodoStep }) {
-  const { step } = props
+function TodoItem(props: { step: TodoStep; github: GitHubLinks }) {
+  const { step, github } = props
   const ref = parseRepoRef(step.target)
   if (step.options !== undefined && step.options.length > 0 && ref !== null) {
-    return <OptionedTodoItem step={step} options={step.options} repoRef={ref} />
+    return <OptionedTodoItem step={step} options={step.options} repoRef={ref} github={github} />
   }
   const command = step.command === null ? null : step.command.join(' ')
   const descProps = step.target === '' ? {} : { description: step.target }
-  const linkProps = ref === null ? {} : { icon: 'open-external' as const, onPress: () => openOnGitHub(ref.repo, linkKindOf(step.kind), ref.number) }
+  const open = ref === null ? null : gitHubOpener(github, ref.repo, linkKindOf(step.kind), ref.number)
+  const linkProps = open === null ? {} : { icon: 'open-external' as const, onPress: open }
   return (
     <ListItem title={step.reason} {...descProps} {...linkProps}>
       <Row gap="xs" wrap>
@@ -203,8 +205,8 @@ export function InboxTab(props: { state: Snapshot }) {
       ) : null}
       {count > 0 ? (
         <List label="Inbox">
-          {needsYou.map((job) => <JobItem job={job} />)}
-          {steps.map((step) => <TodoItem step={step} />)}
+          {needsYou.map((job) => <JobItem job={job} github={state.github} />)}
+          {steps.map((step) => <TodoItem step={step} github={state.github} />)}
         </List>
       ) : null}
     </Stack>
