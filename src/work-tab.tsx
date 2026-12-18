@@ -80,7 +80,7 @@ async function pressJob(workspaceId: string, open: (() => Promise<void>) | null)
 
 function jobActionProps(job: WorkJob, github: GitHubLinks) {
   const firstNumber = job.numbers[0]
-  const open = firstNumber === undefined ? null : gitHubOpener(github, job.repo, 'issues', firstNumber)
+  const open = firstNumber === undefined ? null : gitHubOpener(github, job.repo, 'issue-or-pull', firstNumber)
   if (job.workspaceId !== null) {
     const { workspaceId } = job
     return { icon: 'terminal' as const, onPress: () => pressJob(workspaceId, open) }
@@ -103,10 +103,10 @@ export function JobItem(props: { job: WorkJob; github: GitHubLinks }) {
   )
 }
 
-/** A row opens `at` on GitHub only when it names an issue and the CLI reads issues there; another is no button. */
+/** A row opens `at` on GitHub only when it names an issue or pull request and the CLI reads both there; another is no button. */
 function openProps(at: string, github: GitHubLinks) {
   const ref = parseRepoRef(at)
-  const open = ref === null ? null : gitHubOpener(github, ref.repo, 'issues', ref.number)
+  const open = ref === null ? null : gitHubOpener(github, ref.repo, 'issue-or-pull', ref.number)
   return open === null ? {} : { onPress: open }
 }
 
@@ -119,11 +119,14 @@ function HoldItem(props: { hold: WorkHold; github: GitHubLinks }) {
   )
 }
 
+// The start classes whose number is an issue or pull request; an alert's number is the alert's.
+const LINKED_STARTS = new Set(['ready', 'follow-up'])
+
 function StartItem(props: { start: WorkStart; position: number; github: GitHubLinks }) {
   const { start } = props
   const at = start.number === null ? start.repo : `${start.repo}#${start.number}`
   return (
-    <ListItem title={start.title} description={`${props.position}. ${at}, ${start.class}, ${start.source}, ${start.priority} priority`} {...openProps(at, props.github)}>
+    <ListItem title={start.title} description={`${props.position}. ${at}, ${start.class}, ${start.source}, ${start.priority} priority`} {...(LINKED_STARTS.has(start.class) ? openProps(at, props.github) : {})}>
       <Text muted size="xs">{start.held ?? 'Started'}</Text>
     </ListItem>
   )
