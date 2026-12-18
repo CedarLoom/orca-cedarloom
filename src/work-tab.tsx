@@ -2,7 +2,7 @@
 // finished tasks, from `cedarloom overview --json --since 1m`, `cedarloom queue --json` and
 // `cedarloom tasks --json --since 30d`. Read when the tab opens and on Refresh.
 import { atom, Badge, Callout, Heading, List, ListItem, plugin, read, RelativeTime, Row, set, Stack, Text, type OrcaNode } from 'orca'
-import { gitHubOpener, parseRepoRef } from './github-links'
+import { gitHubOpener, parseRepoRef, type LinkKind } from './github-links'
 import { errorCode } from './host-errors'
 import { CLI_CONTRACT, type GitHubLinks, type Work, type WorkFailure, type WorkHold, type WorkJob, type WorkStart, type WorkTask } from './protocol'
 
@@ -103,30 +103,35 @@ export function JobItem(props: { job: WorkJob; github: GitHubLinks }) {
   )
 }
 
-/** A row opens `at` on GitHub only when it names an issue or pull request and the CLI reads both there; another is no button. */
-function openProps(at: string, github: GitHubLinks) {
+/** A row opens `at` on GitHub only when it names an issue or pull request of `kind` and the CLI reads it there; another is no button. */
+function openProps(at: string, github: GitHubLinks, kind: LinkKind) {
   const ref = parseRepoRef(at)
-  const open = ref === null ? null : gitHubOpener(github, ref.repo, 'issue-or-pull', ref.number)
+  const open = ref === null ? null : gitHubOpener(github, ref.repo, kind, ref.number)
   return open === null ? {} : { onPress: open }
 }
 
 function HoldItem(props: { hold: WorkHold; github: GitHubLinks }) {
   const { hold } = props
   return (
-    <ListItem title={hold.reason} description={hold.at} {...openProps(hold.at, props.github)}>
+    <ListItem title={hold.reason} description={hold.at} {...openProps(hold.at, props.github, 'issue-or-pull')}>
       {hold.time === null ? null : <Text muted size="xs">Since <RelativeTime at={hold.time} /></Text>}
     </ListItem>
   )
 }
 
-// The start classes whose number is an issue or pull request; an alert's number is the alert's.
-const LINKED_STARTS = new Set(['ready', 'follow-up'])
+// Every non-alert start with a number opens it: ready and red are issues, follow-up is a pull request, and any other class needs both providers.
+function startOpenProps(workClass: string, at: string, github: GitHubLinks) {
+  if (workClass === 'alert') return {}
+  if (workClass === 'ready' || workClass === 'red') return openProps(at, github, 'issues')
+  if (workClass === 'follow-up') return openProps(at, github, 'pull')
+  return openProps(at, github, 'issue-or-pull')
+}
 
 function StartItem(props: { start: WorkStart; position: number; github: GitHubLinks }) {
   const { start } = props
   const at = start.number === null ? start.repo : `${start.repo}#${start.number}`
   return (
-    <ListItem title={start.title} description={`${props.position}. ${at}, ${start.class}, ${start.source}, ${start.priority} priority`} {...(LINKED_STARTS.has(start.class) ? openProps(at, props.github) : {})}>
+    <ListItem title={start.title} description={`${props.position}. ${at}, ${start.class}, ${start.source}, ${start.priority} priority`} {...startOpenProps(start.class, at, props.github)}>
       <Text muted size="xs">{start.held ?? 'Started'}</Text>
     </ListItem>
   )
@@ -176,7 +181,7 @@ function WorkLists(props: { work: Work }) {
       </Section>
       {work.unreached.length === 0 ? null : (
         <Section title="Queued, not reached by the last poll" empty="">
-          {work.unreached.map((at) => <ListItem title={at} {...openProps(at, github)} />)}
+          {work.unreached.map((at) => <ListItem title={at} {...openProps(at, github, 'issues')} />)}
         </Section>
       )}
       <Finished finished={work.finished} github={github} />

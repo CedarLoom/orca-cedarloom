@@ -196,16 +196,44 @@ void test('a finished task opens its pull request, or its issue without one', as
   await view.unmount()
 })
 
-void test('with pull requests on another provider, only a finished task without one opens on GitHub', async () => {
-  const work = { ...fixtureWork(NOW), github: { issues: true, pulls: false } }
-  const host = mockHost({ requests: { 'cedarloom.snapshot': state(), 'cedarloom.refresh': state(), 'cedarloom.work': work }, storage: { tab: 'work' } })
-  const view = await mount(panel, { host })
-  // A job, a hold and a queued entry carry an issue or pull request number, so they open nothing.
-  const pressable = ['Cache parsed manifests; Split the settings page', 'not picked: it waits for the next batch, behind example-org/lantern#46', 'example-org/lantern#21', 'example-org/lantern issue #40, pull request #43']
-  assert.deepEqual(pressable.map((label) => view.find({ type: 'ListItem', label })?.props['onPress']), [undefined, undefined, undefined, undefined])
-  await view.press({ type: 'ListItem', label: 'example-org/compass issue #2' })
-  assert.deepEqual(view.host.callsOf('shell.openExternal'), [{ url: 'https://github.com/example-org/compass/issues/2' }])
-  await view.unmount()
+void test('work rows follow the provider of their kind, and an alert start never links', async () => {
+  const base = fixtureWork(NOW)
+  const starts: Work['starts'] = [
+    ...base.starts,
+    { class: 'red', source: 'red', repo: 'example-org/compass', number: 7, title: 'main red at 1234567', priority: 'high', held: null },
+    { class: 'follow-up', source: 'pr', repo: 'example-org/harbor', number: 19, title: 'Review follow-up', priority: 'normal', held: null },
+    { class: 'alert', source: 'alert', repo: 'example-org/harbor', number: 5, title: 'dependabot alert', priority: 'high', held: null }
+  ]
+  const mountWork = (github: Work['github']) =>
+    mount(panel, { host: mockHost({ requests: { 'cedarloom.snapshot': state(), 'cedarloom.refresh': state(), 'cedarloom.work': { ...base, starts, github } }, storage: { tab: 'work' } }) })
+
+  // Issues on GitHub, pull requests elsewhere: issue rows open; job, hold, follow-up, alert and PR task stay inert.
+  const issuesOnly = await mountWork({ issues: true, pulls: false })
+  const unlinked = ['Cache parsed manifests; Split the settings page', 'not picked: it waits for the next batch, behind example-org/lantern#46', 'Review follow-up', 'dependabot alert', 'example-org/lantern issue #40, pull request #43']
+  assert.deepEqual(unlinked.map((label) => issuesOnly.find({ type: 'ListItem', label })?.props['onPress']), [undefined, undefined, undefined, undefined, undefined])
+  await issuesOnly.press({ type: 'ListItem', label: 'Move the tests to Vitest' })
+  await issuesOnly.press({ type: 'ListItem', label: 'main red at 1234567' })
+  await issuesOnly.press({ type: 'ListItem', label: 'example-org/lantern#21' })
+  await issuesOnly.press({ type: 'ListItem', label: 'example-org/compass issue #2' })
+  assert.deepEqual(issuesOnly.host.callsOf('shell.openExternal'), [
+    { url: 'https://github.com/example-org/compass/issues/3' },
+    { url: 'https://github.com/example-org/compass/issues/7' },
+    { url: 'https://github.com/example-org/lantern/issues/21' },
+    { url: 'https://github.com/example-org/compass/issues/2' }
+  ])
+  await issuesOnly.unmount()
+
+  // Pull requests on GitHub, issues elsewhere: follow-up opens its PR; issue rows stay inert.
+  const pullsOnly = await mountWork({ issues: false, pulls: true })
+  assert.deepEqual(['Move the tests to Vitest', 'main red at 1234567', 'example-org/lantern#21', 'dependabot alert'].map((label) => pullsOnly.find({ type: 'ListItem', label })?.props['onPress']), [undefined, undefined, undefined, undefined])
+  await pullsOnly.press({ type: 'ListItem', label: 'Review follow-up' })
+  assert.deepEqual(pullsOnly.host.callsOf('shell.openExternal'), [{ url: 'https://github.com/example-org/harbor/pull/19' }])
+  await pullsOnly.unmount()
+
+  // Both on GitHub: an alert start still opens nothing.
+  const both = await mountWork({ issues: true, pulls: true })
+  assert.equal(both.find({ type: 'ListItem', label: 'dependabot alert' })?.props['onPress'], undefined)
+  await both.unmount()
 })
 
 void test('a matched job row focuses its Orca terminal, falls back to GitHub when focus fails, and unmatched rows open GitHub', async () => {
