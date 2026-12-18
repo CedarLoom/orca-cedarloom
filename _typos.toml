@@ -1,0 +1,3 @@
+# The release-please changelog holds commit hashes, which are not words.
+[files]
+extend-exclude = ["CHANGELOG.md"]
