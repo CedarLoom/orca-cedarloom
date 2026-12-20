@@ -338,6 +338,7 @@ const EMPTY_WORK = { watcherRunning: false, jobs: [], held: [], starts: [], unre
 
 const WORK_FAILURES = [
   ['cedarloom missing', { capabilities: missing }, { command: 'capabilities', code: 'cedarloom-missing', exitStatus: null, message: '' }],
+  ['a capabilities that exits 2', { capabilities: { failure: 'failed', exitStatus: 2, output: '' } }, { command: 'capabilities', code: 'failed', exitStatus: 2, message: '' }],
   ['a CLI that refuses capabilities', { capabilities: { failure: 'failed', exitStatus: 1, output: '', stderr: 'cedarloom 0.47.0 does not run cedarloom 0.46.0 in Claude Code; bring both to one version: cedarloom update\n' } }, { command: 'capabilities', code: 'failed', exitStatus: 1, message: 'cedarloom 0.47.0 does not run cedarloom 0.46.0 in Claude Code; bring both to one version: cedarloom update' }],
   ['a start without its fields', { todo: ok(TODO), overview: ok(OVERVIEW), queue: ok('{"starts": [{"repo": "example-org/compass"}], "unreached": []}') }, { command: 'queue', code: 'bad_output', exitStatus: 0 }],
   ['an overview that is not JSON', { todo: ok(TODO), overview: ok('note: not JSON'), queue: ok(QUEUE) }, { command: 'overview', code: 'bad_output', exitStatus: 0 }],
