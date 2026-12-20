@@ -306,9 +306,6 @@ function answerFailureMessage(result: CommandResult): { code: Extract<AnswerOutc
   if (result.exitStatus === null) {
     return { code: 'failed', message: 'cedarloom answer did not complete.' }
   }
-  if (result.exitStatus === 2) {
-    return { code: 'too_old', message: 'Update the CedarLoom command line with cedarloom update to answer questions.' }
-  }
   const detail = firstSafeLine(result.stderr) || firstSafeLine(result.output)
   return { code: 'refused', message: detail || 'cedarloom answer could not post the answer.' }
 }

@@ -606,7 +606,7 @@ void test('cedarloom.answer rejects invalid, flag-like, or traversal targets, ba
   await worker.deactivate()
 })
 
-void test('cedarloom.answer classifies refusals, missing CLI, too_old, timeout, too_large, and null exitStatus and redacts sensitive stderr', async () => {
+void test('cedarloom.answer classifies refusals, missing CLI, a usage error, timeout, too_large, and null exitStatus and redacts sensitive stderr', async () => {
   const cases: readonly [CommandResult, string, RegExp, boolean][] = [
     [{ failure: 'failed', exitStatus: 1, output: '', stderr: '\u001b[31mexample-org/compass#9: not answered: a newer CedarLoom question exists\u001b[0m\n' }, 'refused', /newer CedarLoom question/, false],
     [{ failure: 'failed', exitStatus: 1, output: '', stderr: 'Error: ghp_secretToken1234567890\n' }, 'refused', /^cedarloom answer could not post the answer\.$/, false],
@@ -614,7 +614,7 @@ void test('cedarloom.answer classifies refusals, missing CLI, too_old, timeout, 
     [{ failure: 'failed', exitStatus: 1, output: '', stderr: '    at runAnswer (/Users/dev/answer.js:42:10)\n' }, 'refused', /^cedarloom answer could not post the answer\.$/, false],
     [{ failure: 'failed', exitStatus: 1, output: '', stderr: "Error: ENOENT: open '/Users/dev/.config/gh/hosts.yml'\n" }, 'refused', /^cedarloom answer could not post the answer\.$/, false],
     [{ failure: 'cedarloom-missing', exitStatus: null, output: '' }, 'cedarloom-missing', /not found/, false],
-    [{ failure: 'failed', exitStatus: 2, output: '', stderr: 'unknown command: answer' }, 'too_old', /cedarloom update/, false],
+    [{ failure: 'failed', exitStatus: 2, output: '', stderr: 'usage: cedarloom answer <ref> <letter>' }, 'refused', /^usage: cedarloom answer/, false],
     [{ failure: 'timeout', exitStatus: null, output: '' }, 'timeout', /timed out/, true],
     [{ failure: 'too_large', exitStatus: null, output: '' }, 'too_large', /too large/, true],
     [{ failure: 'failed', exitStatus: null, output: '' }, 'failed', /did not complete/, true]

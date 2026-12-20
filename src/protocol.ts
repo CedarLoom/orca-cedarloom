@@ -1,7 +1,7 @@
 // The panel <-> worker contract, declared once: src/panel.tsx and src/worker.ts both read it.
 
-/** Why a `cedarloom` run failed. `too_old`: the CLI has no such subcommand yet. */
-export type CommandFailure = 'cedarloom-missing' | 'timeout' | 'too_large' | 'too_old' | 'failed'
+/** Why a `cedarloom` run failed. */
+export type CommandFailure = 'cedarloom-missing' | 'timeout' | 'too_large' | 'failed'
 
 /** The JSON contract of the `cedarloom` command the worker's parsers read (cli/README.md#json-contract in CedarLoom/cedarloom):
  *  a command whose `capabilities --json` prints this major and at least this minor fits. The one place the version is written:
