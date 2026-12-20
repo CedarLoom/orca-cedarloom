@@ -1,7 +1,7 @@
 // `orca plugin check` renders the panel once per scenario. Each scenario answers the panel's
 // requests itself, so check never runs cedarloom; the data is invented (src/sample-data.ts).
 import { defineCheck, hostError } from 'orca/testing'
-import { NO_GITHUB, type Snapshot, type WorkFailure } from './protocol'
+import { CLI_CONTRACT, NO_GITHUB, type Snapshot, type WorkFailure } from './protocol'
 import { emptyOkSnapshot, fixtureSnapshot, fixtureWork, missingCedarloom, missingSnapshot } from './sample-data'
 
 function answers(snapshot: Snapshot) {
@@ -27,7 +27,7 @@ export default defineCheck({
   'inbox-elsewhere': { requests: elsewhere, storage: { tab: 'inbox' } },
   'work-elsewhere': { requests: elsewhere, storage: { tab: 'work' } },
   'contract-older': { requests: mismatch(null), storage: { tab: 'inbox' } },
-  'contract-newer': { requests: mismatch('3.0'), storage: { tab: 'work' } },
+  'contract-newer': { requests: mismatch(`${CLI_CONTRACT.major + 1}.0`), storage: { tab: 'work' } },
   'partial-inbox': { requests: answers(partial), storage: { tab: 'inbox' } },
   'no-cedarloom': { requests: { ...answers(missingSnapshot()), 'cedarloom.work': missingCedarloom() }, storage: { tab: 'inbox' } },
   'refresh-failed': {
