@@ -3,9 +3,10 @@
 /** Why a `cedarloom` run failed. `too_old`: the CLI has no such subcommand yet. */
 export type CommandFailure = 'cedarloom-missing' | 'timeout' | 'too_large' | 'too_old' | 'failed'
 
-/** The JSON contracts of the `cedarloom` command the worker's parsers read (cli/README.md#json-contract in CedarLoom/cedarloom):
- *  a command whose `capabilities --json` prints one of these majors and at least this minor fits. */
-export const CLI_CONTRACT = { majors: [1, 2, 3], minor: 0 } as const
+/** The JSON contract of the `cedarloom` command the worker's parsers read (cli/README.md#json-contract in CedarLoom/cedarloom):
+ *  a command whose `capabilities --json` prints this major and at least this minor fits. The one place the version is written:
+ *  src/contract.test.ts fails when the pinned @cedarloom/cli prints another major. */
+export const CLI_CONTRACT = { major: 6, minor: 0 } as const
 
 /** Why a `cedarloom` read failed: a command failure, `bad_output` for JSON of another shape, or `contract` when the JSON contract
  *  `cedarloom capabilities --json` prints does not fit `CLI_CONTRACT`; then `contract` holds it as `major.minor`, null for none.

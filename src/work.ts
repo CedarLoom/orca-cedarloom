@@ -203,25 +203,24 @@ function contractOf(data: Json): { major: number; minor: number } | null {
 const HOST = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:[0-9]{1,5})?$/
 
 /** Whether `providers` of a `capabilities --json` document names GitHub for issues and for pull requests, and the GitHub host
- *  its `githubHost` names: contract 3 added it, and a CLI of an earlier contract links to github.com. No links for another host form. */
-function githubOf(data: Json, major: number): GitHubLinks {
+ *  its `githubHost` names. No links for another host form. */
+function githubOf(data: Json): GitHubLinks {
   const providers = data['providers']
-  const host = major < 3 ? 'github.com' : data['githubHost']
+  const host = data['githubHost']
   if (!isObject(providers) || typeof host !== 'string' || !HOST.test(host) || !URL.canParse(`https://${host}`)) return NO_GITHUB
   return { issues: providers['issues'] === 'github', pulls: providers['repository'] === 'github', host }
 }
 
-/** What `capabilities --json` says: why the CLI cannot be read (it failed to answer, or its JSON contract, none before the
- *  contract and a CLI without the command exits 2, does not fit CLI_CONTRACT), else where it reads issues and pull requests. */
+/** What `capabilities --json` says: why the CLI cannot be read (it failed to answer, or its JSON contract does not fit
+ *  CLI_CONTRACT), else where it reads issues and pull requests. */
 async function readCapabilities(run: CedarloomRunner, signal: AbortSignal): Promise<{ failure: WorkFailure } | { github: GitHubLinks }> {
   const result = await run(CAPABILITIES_ARGS, signal)
   const { exitStatus } = result
-  const old = result.failure === 'failed' && exitStatus === 2
-  if (result.failure !== null && !old) return { failure: { command: 'capabilities', code: result.failure, exitStatus, message: firstSafeLine(result.stderr) } }
-  const data = old ? {} : json(result.output)
+  if (result.failure !== null) return { failure: { command: 'capabilities', code: result.failure, exitStatus, message: firstSafeLine(result.stderr) } }
+  const data = json(result.output)
   if (!isObject(data)) return { failure: { command: 'capabilities', code: 'bad_output', exitStatus } }
   const contract = contractOf(data)
-  if (contract !== null && CLI_CONTRACT.majors.some((major) => major === contract.major) && contract.minor >= CLI_CONTRACT.minor) return { github: githubOf(data, contract.major) }
+  if (contract !== null && contract.major === CLI_CONTRACT.major && contract.minor >= CLI_CONTRACT.minor) return { github: githubOf(data) }
   return { failure: { command: 'capabilities', code: 'contract', exitStatus, contract: contract === null ? null : `${contract.major}.${contract.minor}` } }
 }
 

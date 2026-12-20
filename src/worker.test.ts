@@ -55,7 +55,7 @@ const TASKS = `[
 ]`
 
 // Shaped from `cedarloom capabilities --json`, shortened to the fields the worker reads.
-const CAPABILITIES = JSON.stringify({ active: true, version: '0.47.0', contract: { major: 1, minor: 1 }, providers: { repository: 'github', issues: 'github' } })
+const CAPABILITIES = JSON.stringify({ active: true, version: '0.47.0', contract: { major: 6, minor: 0 }, githubHost: 'github.com', providers: { repository: 'github', issues: 'github' } })
 
 // A CLI whose contract fits unless `answers` gives `capabilities`; a command it does not answer exits 2.
 function fakeCedarloom(answers: Record<string, CommandResult>): { cedarloom: CedarloomRunner; seen: string[][] } {
@@ -200,9 +200,9 @@ void test('the status bar command selects the Inbox tab', async () => {
   await worker.deactivate()
 })
 
-void test('a CLI of contract 1.x, 2.x or 3.x fits, and the reads run', async () => {
+void test('a CLI of contract 6.x fits, and the reads run', async () => {
   await Promise.all(
-    [{ major: 1, minor: 0 }, { major: 2, minor: 0 }, { major: 3, minor: 0 }].map(async (contract) => {
+    [{ major: 6, minor: 0 }, { major: 6, minor: 3 }].map(async (contract) => {
       const { worker } = await mountWith({ capabilities: ok(JSON.stringify({ version: '0.50.0', contract })), todo: ok(TODO), overview: ok(OVERVIEW) })
       const snapshot = await worker.request('cedarloom.refresh')
       await worker.deactivate()
@@ -213,10 +213,10 @@ void test('a CLI of contract 1.x, 2.x or 3.x fits, and the reads run', async () 
 
 void test('a CLI with another contract major or no contract gets the contract failure, and no read runs', async () => {
   const cases: [CommandResult, string | null][] = [
-    [ok(JSON.stringify({ version: '2.0.0', contract: { major: 4, minor: 0 } })), '4.0'],
+    [ok(JSON.stringify({ version: '2.0.0', contract: { major: 7, minor: 0 } })), '7.0'],
+    [ok(JSON.stringify({ version: '0.54.0', contract: { major: 3, minor: 2 } })), '3.2'],
     [ok(JSON.stringify({ version: '0.40.0', contract: { major: 0, minor: 9 } })), '0.9'],
-    [ok(JSON.stringify({ version: '0.46.0' })), null],
-    [{ failure: 'failed', exitStatus: 2, output: '' }, null]
+    [ok(JSON.stringify({ version: '0.46.0' })), null]
   ]
   await Promise.all(
     cases.map(async ([answer, contract]) => {
@@ -264,8 +264,8 @@ void test('the Work read runs the overview, the queue and the tasks and passes o
 
 void test('the GitHub links follow the providers the CLI reads issues and pull requests through, on the GitHub host it names', async () => {
   const providers = { repository: 'gitlab', issues: 'github' }
-  const links = async (contract: { major: number; minor: number }, githubHost?: string) => {
-    const capabilities = ok(JSON.stringify({ active: true, version: '0.50.0', contract, providers, githubHost }))
+  const links = async (githubHost?: string) => {
+    const capabilities = ok(JSON.stringify({ active: true, version: '0.58.0', contract: { major: 6, minor: 0 }, providers, githubHost }))
     const { worker } = await mountWith({ capabilities, todo: ok(TODO), overview: ok(OVERVIEW), queue: ok(QUEUE), tasks: ok(TASKS) })
     const { github } = await worker.request('cedarloom.work')
     await worker.deactivate()
@@ -274,18 +274,16 @@ void test('the GitHub links follow the providers the CLI reads issues and pull r
   const none = { issues: false, pulls: false, host: 'github.com' }
   assert.deepEqual(
     await Promise.all([
-      links({ major: 3, minor: 0 }, 'github.example.com'),
-      links({ major: 3, minor: 0 }, 'github.example.com:8443'),
-      links({ major: 2, minor: 0 }, 'github.example.com'),
-      links({ major: 3, minor: 0 }),
-      links({ major: 3, minor: 0 }, 'github.example.com/other'),
-      links({ major: 3, minor: 0 }, 'GitHub.Example.com'),
-      links({ major: 3, minor: 0 }, 'github.example.com:99999')
+      links('github.example.com'),
+      links('github.example.com:8443'),
+      links(),
+      links('github.example.com/other'),
+      links('GitHub.Example.com'),
+      links('github.example.com:99999')
     ]),
     [
       { issues: true, pulls: false, host: 'github.example.com' },
       { issues: true, pulls: false, host: 'github.example.com:8443' },
-      { issues: true, pulls: false, host: 'github.com' },
       none,
       none,
       none,

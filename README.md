@@ -29,7 +29,7 @@ Then:
 
 The CedarLoom panel in Orca's right sidebar fills in, and a bell with a number appears in the status bar at the bottom of Orca.
 
-- **Inbox tab**: every open step from `cedarloom todo --json` (`gh-login`, `plugin-update`, `watcher`, `merge`, `owner`, `needs-owner`, `needs-human`, `owner-issue` and any later kinds) and every active job from `cedarloom overview --json --since 1m` whose status is `needs-you`. A step whose question has lettered options (`A` to `D`) shows them as buttons; clicking one asks to confirm before the worker runs `cedarloom answer <owner/repo#n> <letter>` and shows the result. A job row whose `worktree` matches a local Orca workspace focuses that workspace's first terminal (falling back to GitHub if the workspace has no terminal or focus fails); other items tied to a repository and number open on GitHub, on the host `githubHost` of `cedarloom capabilities --json` names (github.com for a command line before JSON contract 3). Issues open there only when `cedarloom capabilities --json` names `github` as its issue provider, pull requests only when it names `github` as its repository provider, and a job or hold, whose number may be either, only when it names both; an item on another provider opens nothing.
+- **Inbox tab**: every open step from `cedarloom todo --json` (`gh-login`, `plugin-update`, `watcher`, `merge`, `owner`, `needs-owner`, `needs-human`, `owner-issue` and any later kinds) and every active job from `cedarloom overview --json --since 1m` whose status is `needs-you`. A step whose question has lettered options (`A` to `D`) shows them as buttons; clicking one asks to confirm before the worker runs `cedarloom answer <owner/repo#n> <letter>` and shows the result. A job row whose `worktree` matches a local Orca workspace focuses that workspace's first terminal (falling back to GitHub if the workspace has no terminal or focus fails); other items tied to a repository and number open on GitHub, on the host `githubHost` of `cedarloom capabilities --json` names. Issues open there only when `cedarloom capabilities --json` names `github` as its issue provider, pull requests only when it names `github` as its repository provider, and a job or hold, whose number may be either, only when it names both; an item on another provider opens nothing.
 - **Work tab**, from the CedarLoom command line:
   - **In progress**: the watcher's jobs, each with its repository, issues or pull requests, session provider, status badge when waiting for you, and start time;
   - **Held**: what the watcher holds back, with its reason and since when;
@@ -47,7 +47,7 @@ The plugin refreshes when Orca starts, when you open the panel, when you press R
 | The panel says | Do this |
 | --- | --- |
 | CedarLoom command line not found | Install it with `npm install --global @cedarloom/cli`, then press Refresh. Both tabs say this. |
-| Update CedarLoom | Update the command line with `cedarloom update`: it prints no [JSON contract](https://github.com/CedarLoom/cedarloom/blob/main/cli/README.md#json-contract) or an older one than the 1.0, 2.0 or 3.0, or a later minor of one, that the panel reads, so the panel reads nothing else. |
+| Update CedarLoom | Update the command line with `cedarloom update`: it prints no [JSON contract](https://github.com/CedarLoom/cedarloom/blob/main/cli/README.md#json-contract) or an older one than the 6.0, or a later minor of 6, that the panel reads, so the panel reads nothing else. |
 | Update this panel | The command line prints a JSON contract of a newer major than the panel reads; update this plugin. |
 | Inbox may be short | `cedarloom todo` could not read every step. Run `cedarloom todo` in a terminal to see why. |
 | Watcher not running | Start it with `cedarloom start` in a terminal. |
@@ -57,7 +57,7 @@ The plugin refreshes when Orca starts, when you open the panel, when you press R
 
 All commands run `cedarloom` directly in your home folder (never through a shell), stopped after 55 seconds or 16 MiB of output on stdout. Only `cedarloom answer` writes, and only after you confirm a button click in the Inbox.
 
-Before each refresh and each Work tab read, the panel runs `cedarloom capabilities --json` and reads on only when the JSON contract it prints is 1.0 or 2.0, or a later minor of either.
+Before each refresh and each Work tab read, the panel runs `cedarloom capabilities --json` and reads on only when the JSON contract it prints is 6.0 or a later minor of 6. A test fails when the pinned `@cedarloom/cli` dev dependency prints another major, so a CLI release that moves the contract is met by a panel update.
 
 On each refresh:
 
