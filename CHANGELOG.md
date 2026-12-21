@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.11.0](https://github.com/CedarLoom/orca-cedarloom/compare/v0.10.2...v0.11.0) (2026-12-21)
+
+
+### ⚠ BREAKING CHANGES
+
+* the panel reads JSON contract 6 only, and a test fails when the pinned CLI prints another major ([#128](https://github.com/CedarLoom/orca-cedarloom/issues/128))
+
+### Features
+
+* add a cover and screenshot to the plugin listing ([#133](https://github.com/CedarLoom/orca-cedarloom/issues/133)) ([0b298c7](https://github.com/CedarLoom/orca-cedarloom/commit/0b298c725a346fa421729c770b51bbac90dbe279))
+
+
+### Bug fixes
+
+* the panel reads JSON contract 6 only, and a test fails when the pinned CLI prints another major ([#128](https://github.com/CedarLoom/orca-cedarloom/issues/128)) ([37c643a](https://github.com/CedarLoom/orca-cedarloom/commit/37c643a1f397b3fc5438c8eb431b6a034afd4ff9))
+
 ## [0.10.2](https://github.com/CedarLoom/orca-cedarloom/compare/v0.10.1...v0.10.2) (2026-12-18)
 
 
