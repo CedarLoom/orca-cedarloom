@@ -4,6 +4,8 @@
 
 This plugin puts two things in one panel of [Orca](https://github.com/stablyai/orca), an app for running coding agents: the open owner steps and jobs waiting for you, and what the CedarLoom watcher on this machine runs and waits for. It is for people who use Orca and let [CedarLoom](https://github.com/CedarLoom/cedarloom) agents work on their GitHub repositories.
 
+![The CedarLoom panel in Orca: the Inbox tab with open owner steps and a lettered question, in a dark theme](docs/images/cedarloom-inbox.png)
+
 This plugin reads through the CedarLoom command line (`cedarloom`), focuses a matched Orca workspace's terminal when you press a job row, and lets you confirm and post a lettered answer to an Inbox question through `cedarloom answer`. It makes no other write to GitHub and changes nothing of the watcher: to reorder its queue, use `cedarloom queue move`.
 
 ## Install
