@@ -160,8 +160,8 @@ export default function Panel() {
       <Header state={state} />
       {error === null ? null : <Callout tone="danger" title="Refresh failed">{`Error code: ${error}`}</Callout>}
       <Body state={state} />
-      {needsNewerPanel(state) ? null : <ReleaseNotice />}
       {state.status === 'not-loaded' ? null : <Settings />}
+      {needsNewerPanel(state) ? null : <ReleaseNotice />}
     </Stack>
   )
 }

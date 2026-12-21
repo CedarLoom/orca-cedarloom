@@ -145,7 +145,7 @@ async function latestRelease(deps: UpdateDeps & { store: Store }, key: string, e
 /** Why `orca` answered nothing to read, or null when it did. */
 function unanswered(failure: CommandResult['failure']): string | null {
   if (failure === 'cedarloom-missing') return `The ${ORCA_COMMAND} command was not found. Run this in a terminal:`
-  if (failure === 'timeout') return 'orca plugin update timed out. Check with orca plugin list, or run:'
+  if (failure === 'timeout') return `${ORCA_COMMAND} plugin update timed out. Check with ${ORCA_COMMAND} plugin list, or run:`
   return null
 }
 
@@ -172,7 +172,7 @@ function refused(error: Json, command: string, stderr: string | undefined): Upda
     return { kind: 'approval', command: `${command} --approve ${fingerprint}`, grants: safeLines(error['message']) }
   }
   const message = firstSafeLine(typeof error['message'] === 'string' ? error['message'] : stderr)
-  return { kind: 'failed', message: message || 'orca plugin update failed. Run it in a terminal to see why:', command }
+  return { kind: 'failed', message: message || `${ORCA_COMMAND} plugin update failed. Run it in a terminal to see why:`, command }
 }
 
 export function createUpdater(deps: UpdateDeps, store: Store, log: (message: string) => void): Updater {

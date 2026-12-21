@@ -72,7 +72,7 @@ export function UpdateControl() {
 export function ReleaseNotice() {
   const { release } = read(panelUpdate)
   const newer = read(checkForUpdates) ? release : null
-  if (newer === null && read(outcome) === null) return null
+  if (newer === null && read(outcome) === null && !read(updating)) return null
   return (
     <Callout tone="accent" title={newer === null ? 'Panel update' : `Panel update ${newer} available`}>
       <UpdateControl />
