@@ -505,14 +505,25 @@ void test('unsafe or incompatible optional question metadata degrades to a plain
         reason: 'Choose cache path',
         question: { id: 'IC_kwDO123', options: [{ letter: 'A', label: 'latency < 50ms' }, { letter: 'B', label: 'Skip' }] }
       },
-      { kind: 'owner-issue', target: 'example-org/compass#10', reason: 'Choose', question: { id: 'IC_kwDO124', options: [{ letter: 'A', label: 'One' }] } }
+      { kind: 'owner-issue', target: 'example-org/compass#10', reason: 'Choose', question: { id: 'IC_kwDO124', options: [{ letter: 'A', label: 'One' }] } },
+      {
+        kind: 'owner-issue',
+        target: 'example-org/compass#11',
+        reason: 'Choose',
+        question: { id: 'IC_kwDO125', options: ['A', 'B', 'C', 'D', 'E'].map((letter) => ({ letter, label: letter })) }
+      },
+      { kind: 'owner-issue', target: 'example-org/compass#12', reason: 'Choose', question: { id: 'IC_kwDO126', options: [{ letter: 'A', label: 'One' }, { letter: 'B', label: ' ' }] } },
+      { kind: 'owner-issue', target: 'example-org/compass#13', reason: 'Choose', questionId: 'IC_kwDO127', options: [{ letter: 'A', label: 'One' }, { letter: 'B', label: 'Two' }] }
     ]
   })
   const { worker: safeWorker } = await mountWith({ todo: ok(unsafeContent), overview: ok(OVERVIEW) })
   const safeSnap = await safeWorker.request('cedarloom.refresh')
   assert.deepEqual(safeSnap.todo, [
     { kind: 'owner-issue', target: 'example-org/compass#9', reason: 'Choose cache path', command: null },
-    { kind: 'owner-issue', target: 'example-org/compass#10', reason: 'Choose', command: null }
+    { kind: 'owner-issue', target: 'example-org/compass#10', reason: 'Choose', command: null },
+    { kind: 'owner-issue', target: 'example-org/compass#11', reason: 'Choose', command: null },
+    { kind: 'owner-issue', target: 'example-org/compass#12', reason: 'Choose', command: null },
+    { kind: 'owner-issue', target: 'example-org/compass#13', reason: 'Choose', command: null }
   ])
   await safeWorker.deactivate()
 
