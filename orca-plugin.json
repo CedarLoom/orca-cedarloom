@@ -51,13 +51,9 @@
   ],
   "cover": {
     "path": "docs/images/cedarloom-inbox.png",
-    "alt": "The CedarLoom panel Inbox tab: open owner steps and questions with lettered answer buttons and a plugin update notice"
+    "alt": "The CedarLoom panel Inbox tab: open owner steps and a question with lettered answer buttons, and a plugin update notice"
   },
   "screenshots": [
-    {
-      "path": "docs/images/cedarloom-inbox.png",
-      "alt": "The CedarLoom panel Inbox tab: open owner steps and questions with lettered answer buttons and a plugin update notice"
-    },
     {
       "path": "docs/images/cedarloom-work.png",
       "alt": "The CedarLoom panel Work tab: jobs in progress, held, queued and recently finished by the watcher"
