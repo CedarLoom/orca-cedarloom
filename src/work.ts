@@ -167,6 +167,11 @@ function parseRuns(output: string): WorkRun[] | null {
   return runs === null ? null : RANKS.flatMap((rank) => runs.filter((r) => waitRank(r) === rank))
 }
 
+function unreadableCount(output: string): number {
+  const data = json(output)
+  return isObject(data) && Array.isArray(data['unreadable']) ? data['unreadable'].length : 0
+}
+
 function usageWindow(value: unknown, line: unknown): UsageWindow | null {
   if (!isObject(value) || typeof value['pct'] !== 'number' || typeof line !== 'number') return null
   return { pct: value['pct'], line, resetsAt: timeOf(value['resetsAt']) }
@@ -253,7 +258,7 @@ function parseTasks(output: string): WorkTask[] | null {
 }
 
 function failed(failure: WorkFailure): Work {
-  return { failure, watcherRunning: false, runs: [], accounts: null, jobs: [], held: [], starts: [], unreached: [], finished: [], github: NO_GITHUB }
+  return { failure, watcherRunning: false, runs: [], unreadableRuns: 0, accounts: null, jobs: [], held: [], starts: [], unreached: [], finished: [], github: NO_GITHUB }
 }
 
 /** The CLI warns on stderr and exits 1 when one of its reads (GitHub, the start order, an owner's
@@ -340,6 +345,7 @@ export async function readWork(run: CedarloomRunner, signal: AbortSignal, listWo
     failure: null,
     watcherRunning: work.watcherRunning,
     runs: section('run list', runs, parseRuns),
+    unreadableRuns: unreadableCount(runs.output),
     accounts: usage === null ? null : section('usage', usage, parseUsage),
     jobs: await attachWorkspaces(work.jobs, listWorkspaces, signal),
     held: work.held,
@@ -350,15 +356,15 @@ export async function readWork(run: CedarloomRunner, signal: AbortSignal, listWo
 }
 
 const MAX_MESSAGE_LENGTH = 240
-const MAX_MESSAGE_LINES = 30
 const CONTROL_CHARS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
 const SENSITIVE_LINE = /\bfile:\/\/|\bat\s+(?:async\s+)?(?:\S+\s+)?\(?[^()\s]+:\d+|\b(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|Bearer\s+\S+)|(?:^|[\s'"([=,])(?:\/[A-Za-z0-9._-]+\/|[A-Za-z]:\\)/i
 
-/** The lines of a command's message as plain text: control characters out, long or many lines cut. */
+/** The lines of a command's message as plain text, control characters out. Nothing is cut: an owner reads the access an
+ *  update asks for from these lines. */
 export function safeLines(text: unknown): string[] {
   if (typeof text !== 'string') return []
   const lines = stripVTControlCharacters(text).replace(/\r\n?/g, '\n').split('\n')
-  return lines.map((line) => line.replace(CONTROL_CHARS, ' ').trim().slice(0, MAX_MESSAGE_LENGTH)).filter((line) => line !== '').slice(0, MAX_MESSAGE_LINES)
+  return lines.map((line) => line.replace(CONTROL_CHARS, ' ').trim()).filter((line) => line !== '')
 }
 
 export function firstSafeLine(text: string | undefined): string {

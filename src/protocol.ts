@@ -131,11 +131,11 @@ export type GitHubLinks = { issues: boolean; pulls: boolean; host: string }
  *  may still report a partial read. */
 export type SnapshotStatus = 'not-loaded' | 'ok' | 'cedarloom-failed'
 
-/** How this panel can update itself. `key` is its Orca plugin key, null for a development folder, which shows no
- *  Update button. `release` is a newer release of it, null for none or with the check off. */
-export type PanelUpdate = { key: string | null; release: string | null }
+/** How this panel can update itself. `command` is the `orca plugin update <key>` of this installed copy, null for a
+ *  development folder, which shows no Update button. `release` is a newer release, null for none or with the check off. */
+export type PanelUpdate = { command: string | null; release: string | null }
 
-export const NO_UPDATE: PanelUpdate = { key: null, release: null }
+export const NO_UPDATE: PanelUpdate = { command: null, release: null }
 
 /** What `orca plugin update` did. `command` is for the owner to read and run in a terminal: after `approval` it approves
  *  the new access that `grants`, Orca's own lines, lists; the plugin itself never approves. */
@@ -165,6 +165,8 @@ export type Work = {
   failure: WorkFailure | null
   watcherRunning: boolean
   runs: WorkRun[] | WorkFailure
+  /** Runs `cedarloom run list` could not read, so `runs` leaves them out. */
+  unreadableRuns: number
   accounts: WorkAccount[] | WorkFailure | null
   jobs: WorkJob[]
   held: WorkHold[]

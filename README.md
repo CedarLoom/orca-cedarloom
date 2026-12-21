@@ -51,7 +51,7 @@ Two switches under the tabs are kept in the plugin's own storage, both on until 
 
 ## Updating the panel
 
-A newer release shows a notice with an **Update** button; so does the **Update this panel** message when the command line prints a newer JSON contract. The button runs `orca plugin update <this plugin's key> --json` and nothing else. Close and reopen the panel afterwards.
+A newer release shows a notice with an **Update** button; so does the **Update this panel** message when the command line prints a newer JSON contract. The button runs `orca plugin update <this plugin's key> --json` (`orca-ide` on Linux, where `orca` is the screen reader) and nothing else. Close and reopen the panel afterwards.
 
 When the new release asks for more access, Orca installs nothing. The panel then shows what Orca lists for it and the `orca plugin update <key> --approve <fingerprint>` command for you to run in a terminal. The plugin never passes `--approve`.
 

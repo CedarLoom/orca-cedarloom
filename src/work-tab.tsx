@@ -172,9 +172,9 @@ function runOpenProps(run: WorkRun, github: GitHubLinks) {
   return open === null ? {} : { onPress: open }
 }
 
-function RunState(props: { waiting: WorkRun['waiting'] }) {
-  const { waiting } = props
-  if (waiting === null) return <Badge tone="neutral">running</Badge>
+function RunState(props: { run: WorkRun }) {
+  const { waiting, step } = props.run
+  if (waiting === null) return <Badge tone="neutral">{step === null ? 'between steps' : 'running'}</Badge>
   return (
     <Row gap="xs" wrap>
       <Badge tone="warning">{waiting.kind === 'hold' ? 'held' : `waits: ${waiting.kind}`}</Badge>
@@ -188,7 +188,7 @@ function RunItem(props: { run: WorkRun; github: GitHubLinks }) {
   const title = `${run.repo} ${refText(run.issue, run.pr)}`.trim() || run.runId
   return (
     <ListItem title={title} description={run.step === null ? 'no step running' : `step ${run.step}`} {...runOpenProps(run, github)}>
-      <RunState waiting={run.waiting} />
+      <RunState run={run} />
     </ListItem>
   )
 }
@@ -257,6 +257,7 @@ function WorkLists(props: { work: Work }) {
     <Stack gap="md">
       {work.watcherRunning ? null : <Callout tone="warning" title="Watcher not running">Start it with cedarloom start in a terminal.</Callout>}
       <ReadSection title="Runs" empty="No flow run is open." rows={work.runs} row={(run) => <RunItem run={run} github={github} />} />
+      {work.unreadableRuns === 0 ? null : <Text tone="warning" size="xs">{`Runs that could not be read: ${work.unreadableRuns}. Run cedarloom run list to see why.`}</Text>}
       <Section title="In progress" empty="No job runs.">{work.jobs.map((job) => <JobItem job={job} github={github} />)}</Section>
       <Section title="Held" empty="Nothing is held.">{work.held.map((hold) => <HoldItem hold={hold} github={github} />)}</Section>
       {work.accounts === null || !read(showUsage) ? null : (

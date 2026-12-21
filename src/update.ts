@@ -3,12 +3,13 @@
 // the panel shows the approve command for the owner to read and run.
 import { readdir, readFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import type { CedarloomRunner, CommandResult } from './cedarloom-runner'
+import { ORCA_COMMAND, type CedarloomRunner, type CommandResult } from './cedarloom-runner'
 import { NO_UPDATE, type PanelUpdate, type UpdateOutcome } from './protocol'
 import { firstSafeLine, safeLines } from './work'
 
 export const LIST_ARGS = ['plugin', 'list', '--json'] as const
 export const updateArgs = (key: string): readonly string[] => ['plugin', 'update', key, '--json']
+const updateCommand = (key: string): string => `${ORCA_COMMAND} plugin update ${key}`
 
 export const RELEASE_CHECK_EVERY_MS = 6 * 60 * 60 * 1000
 // The snapshot waits for the check, so a hanging `orca` or network gives up well before a `cedarloom` read would.
@@ -103,7 +104,7 @@ async function taggedRelease(url: string, request: typeof fetch, signal: AbortSi
     headers: { accept: 'application/vnd.github+json', 'user-agent': 'orca-cedarloom' },
     signal
   })
-  if (!response.ok) return null
+  if (!response.ok) throw new Error(`GitHub answered ${response.status}`)
   const tags: unknown = await response.json()
   return newestVersion(listIn(tags).map((tag) => (isObject(tag) ? tag['name'] : null)))
 }
@@ -130,19 +131,20 @@ async function latestRelease(deps: UpdateDeps & { store: Store }, key: string, e
   if (entry.kind === 'marketplace') return catalogRelease(dirname(dirname(dirname(deps.pluginDir))), key)
   if (entry.kind !== 'git') return null
   const { store } = deps
-  const last = await store.get(RELEASE_KEY)
-  if (isObject(last) && typeof last['checkedAt'] === 'number' && deps.now() - last['checkedAt'] < RELEASE_CHECK_EVERY_MS) {
-    return typeof last['latest'] === 'string' ? last['latest'] : null
-  }
+  const stored = await store.get(RELEASE_KEY)
+  const last = isObject(stored) ? stored : {}
+  const known = typeof last['latest'] === 'string' ? last['latest'] : null
+  if (typeof last['checkedAt'] === 'number' && deps.now() - last['checkedAt'] < RELEASE_CHECK_EVERY_MS) return known
   const checkedAt = deps.now()
-  const latest = await taggedRelease(entry.url, deps.fetch, signal).catch(() => null)
+  // A failed request still counts as this window's one, and keeps what an earlier one found.
+  const latest = await taggedRelease(entry.url, deps.fetch, signal).catch(() => known)
   await store.set(RELEASE_KEY, { checkedAt, latest })
   return latest
 }
 
 /** Why `orca` answered nothing to read, or null when it did. */
 function unanswered(failure: CommandResult['failure']): string | null {
-  if (failure === 'cedarloom-missing') return 'The orca command was not found. Run this in a terminal:'
+  if (failure === 'cedarloom-missing') return `The ${ORCA_COMMAND} command was not found. Run this in a terminal:`
   if (failure === 'timeout') return 'orca plugin update timed out. Check with orca plugin list, or run:'
   return null
 }
@@ -154,7 +156,7 @@ function done(result: Json): UpdateOutcome {
 }
 
 function parseUpdate(result: CommandResult, key: string): UpdateOutcome {
-  const command = `orca plugin update ${key}`
+  const command = updateCommand(key)
   const silent = unanswered(result.failure)
   if (silent !== null) return { kind: 'failed', message: silent, command }
   const data = json(result.output)
@@ -183,16 +185,17 @@ export function createUpdater(deps: UpdateDeps, store: Store, log: (message: str
   }
   const state = async (signal: AbortSignal): Promise<PanelUpdate> => {
     if (key === null) return NO_UPDATE
-    if ((await store.get(CHECK_KEY)) === false) return { key, release: null }
+    const command = updateCommand(key)
+    if ((await store.get(CHECK_KEY)) === false) return { command, release: null }
     const installed = await read(signal)
     const latest = installed === null ? null : await latestRelease({ ...deps, store }, key, installed, signal)
-    return { key, release: installed !== null && latest !== null && isNewer(latest, installed.version) ? latest : null }
+    return { command, release: installed !== null && latest !== null && isNewer(latest, installed.version) ? latest : null }
   }
   return {
     state: (signal) =>
       state(AbortSignal.any([signal, AbortSignal.timeout(CHECK_TIMEOUT_MS)])).catch((error: unknown) => {
         log(`release check failed: ${String(error)}`)
-        return { key, release: null }
+        return { command: key === null ? null : updateCommand(key), release: null }
       }),
     update: async (signal) =>
       key === null

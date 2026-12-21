@@ -65,7 +65,7 @@ const RUNS = JSON.stringify({
     { runId: 'run-18', repo: 'example-org/lantern', tracker: null, issue: 18, pr: null, step: null, status: 'open', waiting: { kind: 'hold', reason: 'held: claude at its usage line' } },
     { runId: 'run-12', repo: 'example-org/lantern', tracker: null, issue: 12, pr: 44, step: 'merge', status: 'open', waiting: { kind: 'gate', reason: 'owner gate at this head' } }
   ],
-  unreadable: []
+  unreadable: [{ runId: 'run-9', error: 'the journal holds a torn line' }]
 })
 
 // Shaped from `cedarloom usage --json`.
@@ -275,6 +275,7 @@ void test('the Work read runs its reads and passes on their rows, what waits for
   assert.deepEqual(await worker.request('cedarloom.work', { usage: true }), {
     failure: null,
     watcherRunning: true,
+    unreadableRuns: 1,
     runs: [
       { runId: 'run-12', repo: 'example-org/lantern', tracker: null, issue: 12, pr: 44, step: 'merge', waiting: { kind: 'gate', reason: 'owner gate at this head' } },
       { runId: 'run-18', repo: 'example-org/lantern', tracker: null, issue: 18, pr: null, step: null, waiting: { kind: 'hold', reason: 'held: claude at its usage line' } },
@@ -406,7 +407,7 @@ for (const [name, tasks, finished] of TASKS_FAILURES) {
   })
 }
 
-const EMPTY_WORK = { watcherRunning: false, runs: [], accounts: null, jobs: [], held: [], starts: [], unreached: [], finished: [], github: { issues: false, pulls: false, host: 'github.com' } }
+const EMPTY_WORK = { watcherRunning: false, runs: [], unreadableRuns: 0, accounts: null, jobs: [], held: [], starts: [], unreached: [], finished: [], github: { issues: false, pulls: false, host: 'github.com' } }
 
 const WORK_FAILURES = [
   ['cedarloom missing', { capabilities: missing }, { command: 'capabilities', code: 'cedarloom-missing', exitStatus: null, message: '' }],
@@ -776,6 +777,9 @@ void test('cedarloom.answer refuses a second concurrent submission for the same 
 })
 
 const KEY = 'cedarloom.cedarloom'
+// Orca's command, which is another on Linux.
+const CLI = process.platform === 'linux' ? 'orca-ide' : 'orca'
+const COMMAND = `${CLI} plugin update cedarloom.cedarloom`
 const HASH = 'a'.repeat(64)
 const listed = (kind: string): string =>
   JSON.stringify({ ok: true, result: { plugins: [{ pluginKey: KEY, version: '0.12.0', isDev: false, source: { kind, url: 'https://github.com/CedarLoom/orca-cedarloom' } }] } })
@@ -791,8 +795,8 @@ void test('Update runs orca plugin update for this plugin only and shows the app
   const fingerprint = `ap1-${'0123456789abcdef'.repeat(2)}`
   const answer = JSON.stringify({ ok: false, error: { code: 'approval_required', message: 'cedarloom.cedarloom 0.14.0 needs approval before it can run.\n- Store data', data: { approvalFingerprint: fingerprint } } })
   writeFileSync(join(dir, 'answer.json'), answer)
-  writeFileSync(join(dir, 'orca'), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${join(dir, 'calls')}'\ncat '${join(dir, 'answer.json')}'\nexit 3\n`)
-  chmodSync(join(dir, 'orca'), 0o755)
+  writeFileSync(join(dir, CLI), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${join(dir, 'calls')}'\ncat '${join(dir, 'answer.json')}'\nexit 3\n`)
+  chmodSync(join(dir, CLI), 0o755)
   const path = process.env['PATH']
   process.env['PATH'] = `${dir}:${path}`
   try {
@@ -801,7 +805,7 @@ void test('Update runs orca plugin update for this plugin only and shows the app
     await worker.deactivate()
     assert.deepEqual(outcome, {
       kind: 'approval',
-      command: `orca plugin update cedarloom.cedarloom --approve ${fingerprint}`,
+      command: `${COMMAND} --approve ${fingerprint}`,
       grants: ['cedarloom.cedarloom 0.14.0 needs approval before it can run.', '- Store data']
     })
     assert.equal(readFileSync(join(dir, 'calls'), 'utf8'), 'plugin update cedarloom.cedarloom --json\n')
@@ -834,8 +838,25 @@ void test('a GitHub install offers the newest version tag, asked again only afte
   await worker.deactivate()
   assert.deepEqual(releases, ['0.14.0', '0.14.0', '0.15.0'])
   const off = await mountUpdater(deps, { checkForUpdates: false })
-  assert.deepEqual((await off.request('cedarloom.refresh')).update, { key: KEY, release: null })
+  assert.deepEqual((await off.request('cedarloom.refresh')).update, { command: COMMAND, release: null })
   await off.deactivate()
+})
+
+void test('a failed tag request keeps the release found before it', async () => {
+  let reachable = true
+  let now = NOW
+  const worker = await mountUpdater({
+    orca: async () => ok(listed('git')),
+    pluginDir: `/data/plugins/${KEY}/${HASH}`,
+    fetch: async () => (reachable ? Response.json([{ name: 'v0.14.0' }]) : new Response('rate limited', { status: 403 })),
+    now: () => now
+  })
+  const first = (await worker.request('cedarloom.refresh')).update.release
+  reachable = false
+  now = NOW + 7 * 60 * 60 * 1000
+  const second = (await worker.request('cedarloom.refresh')).update.release
+  await worker.deactivate()
+  assert.deepEqual([first, second], ['0.14.0', '0.14.0'])
 })
 
 void test('a catalog install reads the newest release from the catalog copy on disk', async () => {
@@ -845,7 +866,7 @@ void test('a catalog install reads the newest release from the catalog copy on d
   writeFileSync(join(snapshots, 'one.v2.json'), JSON.stringify({ marketplace: { plugins: [{ id: KEY, releases: [{ version: '0.13.0' }] }, { id: 'other.plugin', releases: [{ version: '9.0.0' }] }] } }))
   try {
     const worker = await mountUpdater({ orca: async () => ok(listed('marketplace')), pluginDir: join(userData, 'plugins', KEY, HASH) })
-    assert.deepEqual((await worker.request('cedarloom.refresh')).update, { key: KEY, release: '0.13.0' })
+    assert.deepEqual((await worker.request('cedarloom.refresh')).update, { command: COMMAND, release: '0.13.0' })
     await worker.deactivate()
   } finally {
     rmSync(userData, { recursive: true, force: true })
@@ -860,7 +881,7 @@ void test('a development folder has no key and runs no orca update', async () =>
       return ok(listed('git'))
     }
   })
-  assert.deepEqual((await worker.request('cedarloom.refresh')).update, { key: null, release: null })
+  assert.deepEqual((await worker.request('cedarloom.refresh')).update, { command: null, release: null })
   assert.equal((await worker.request('cedarloom.update')).kind, 'failed')
   assert.deepEqual(seen, [])
   await worker.deactivate()

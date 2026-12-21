@@ -5,7 +5,7 @@ const HOUR = 60 * 60 * 1000
 // A CLI that reads issues and pull requests through GitHub.
 const GITHUB: GitHubLinks = { issues: true, pulls: true, host: 'github.com' }
 /** An installed copy on the newest release. */
-export const INSTALLED: PanelUpdate = { key: 'cedarloom.cedarloom', release: null }
+export const INSTALLED: PanelUpdate = { command: 'orca plugin update cedarloom.cedarloom', release: null }
 
 function fixtureJobs(now: number): Snapshot['jobs'] & Work['jobs'] {
   return [
@@ -72,6 +72,7 @@ export function fixtureWork(now: number): Work {
       { runId: 'run-46', repo: 'example-org/lantern', tracker: null, issue: 46, pr: 47, step: 'review', waiting: { kind: 'gate', reason: 'an owner gate at this head: merge the pull request' } },
       { runId: 'run-3', repo: 'example-org/compass', tracker: null, issue: 3, pr: null, step: 'build', waiting: null }
     ],
+    unreadableRuns: 0,
     accounts: [
       {
         agent: 'claude',
@@ -102,6 +103,7 @@ export function missingCedarloom(): Work {
     failure: { command: 'capabilities', code: 'cedarloom-missing', exitStatus: null },
     watcherRunning: false,
     runs: [],
+    unreadableRuns: 0,
     accounts: null,
     jobs: [],
     held: [],

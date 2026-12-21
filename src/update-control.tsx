@@ -16,7 +16,7 @@ export function resetUpdateState(): void {
   set(outcome, null)
 }
 
-async function update(key: string): Promise<void> {
+async function update(command: string): Promise<void> {
   if (read(updating)) return
   set(updating, true)
   set(outcome, null)
@@ -24,7 +24,7 @@ async function update(key: string): Promise<void> {
     set(outcome, await plugin.request('cedarloom.update', undefined, { timeoutMs: 120_000 }))
   } catch (error: unknown) {
     // Orca restarts the plugin when it installs the new release, which can cut this request off.
-    set(outcome, { kind: 'failed', message: `Error code: ${errorCode(error)}. Reopen the panel; if it did not update, run:`, command: `orca plugin update ${key}` })
+    set(outcome, { kind: 'failed', message: `Error code: ${errorCode(error)}. Reopen the panel; if it did not update, run:`, command })
   } finally {
     set(updating, false)
   }
@@ -45,28 +45,36 @@ function Outcome(props: { outcome: UpdateOutcome }) {
   )
 }
 
+function UpdateButton() {
+  const { command } = read(panelUpdate)
+  if (command === null) return null
+  return (
+    <Row>
+      <Button size="xs" variant="solid" tone="accent" tooltip={`Runs ${command}`} disabled={read(updating)} onPress={() => update(command)}>
+        {read(updating) ? 'Updating' : 'Update'}
+      </Button>
+    </Row>
+  )
+}
+
 /** The button and its answer; nothing for a development folder. */
 export function UpdateControl() {
-  const { key } = read(panelUpdate)
   const result = read(outcome)
-  if (key === null) return null
   return (
     <Stack gap="xs">
-      <Row>
-        <Button size="xs" variant="solid" tone="accent" tooltip={`Runs orca plugin update ${key}`} disabled={read(updating)} onPress={() => update(key)}>
-          {read(updating) ? 'Updating' : 'Update'}
-        </Button>
-      </Row>
+      <UpdateButton />
       {result === null ? null : <Outcome outcome={result} />}
     </Stack>
   )
 }
 
+/** A newer release, or what Update answered: after an install the new worker reports no release, and the answer stays. */
 export function ReleaseNotice() {
   const { release } = read(panelUpdate)
-  if (release === null || !read(checkForUpdates)) return null
+  const newer = read(checkForUpdates) ? release : null
+  if (newer === null && read(outcome) === null) return null
   return (
-    <Callout tone="accent" title={`Panel update ${release} available`}>
+    <Callout tone="accent" title={newer === null ? 'Panel update' : `Panel update ${newer} available`}>
       <UpdateControl />
     </Callout>
   )

@@ -84,4 +84,6 @@ const runnerOf = (command: string, timeoutMs: number): CedarloomRunner => (args,
   })
 
 export const runCedarloom = runnerOf('cedarloom', CEDARLOOM_TIMEOUT_MS)
-export const runOrca = runnerOf('orca', ORCA_TIMEOUT_MS)
+// On Linux, bare `orca` outside Orca's terminals is the GNOME screen reader; Orca's command there is `orca-ide`.
+export const ORCA_COMMAND = process.platform === 'linux' ? 'orca-ide' : 'orca'
+export const runOrca = runnerOf(ORCA_COMMAND, ORCA_TIMEOUT_MS)

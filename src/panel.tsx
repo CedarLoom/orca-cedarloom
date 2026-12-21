@@ -159,8 +159,8 @@ export default function Panel() {
     <Stack gap="md">
       <Header state={state} />
       {error === null ? null : <Callout tone="danger" title="Refresh failed">{`Error code: ${error}`}</Callout>}
-      {needsNewerPanel(state) ? null : <ReleaseNotice />}
       <Body state={state} />
+      {needsNewerPanel(state) ? null : <ReleaseNotice />}
       {state.status === 'not-loaded' ? null : <Settings />}
     </Stack>
   )

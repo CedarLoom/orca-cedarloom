@@ -482,7 +482,7 @@ void test('a refused or host-failed answer shows plain text without Markdown and
 })
 
 void test('Update asks the worker to update and shows the approve command it answers', async () => {
-  const snapshot = state({ update: { key: 'cedarloom.cedarloom', release: '0.14.0' } })
+  const snapshot = state({ update: { command: 'orca plugin update cedarloom.cedarloom', release: '0.14.0' } })
   const command = 'orca plugin update cedarloom.cedarloom --approve ap1-0123456789abcdef0123456789abcdef'
   const host = mockHost({
     requests: {
@@ -499,7 +499,7 @@ void test('Update asks the worker to update and shows the approve command it ans
 })
 
 void test('with Check for updates off a newer release shows no notice', async () => {
-  const snapshot = state({ update: { key: 'cedarloom.cedarloom', release: '0.14.0' } })
+  const snapshot = state({ update: { command: 'orca plugin update cedarloom.cedarloom', release: '0.14.0' } })
   const host = mockHost({ requests: { 'cedarloom.snapshot': snapshot, 'cedarloom.refresh': snapshot }, storage: { tab: 'inbox', checkForUpdates: false } })
   const view = await mount(panel, { host })
   assert.equal(view.find({ type: 'Button', text: 'Update' }), null)
