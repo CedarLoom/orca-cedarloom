@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/CedarLoom/orca-cedarloom/compare/v0.11.0...v0.12.0) (2026-12-21)
+
+
+### Features
+
+* add a branded cover and sharper listing images ([#135](https://github.com/CedarLoom/orca-cedarloom/issues/135)) ([16d7121](https://github.com/CedarLoom/orca-cedarloom/commit/16d712117d8425713ec009c91ee552a0156c718c))
+
 ## [0.11.0](https://github.com/CedarLoom/orca-cedarloom/compare/v0.10.2...v0.11.0) (2026-12-21)
 
 
