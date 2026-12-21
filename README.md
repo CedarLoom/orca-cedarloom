@@ -6,6 +6,8 @@ This plugin puts two things in one panel of [Orca](https://github.com/stablyai/o
 
 This plugin reads through the CedarLoom command line (`cedarloom`), focuses a matched Orca workspace's terminal when you press a job row, and lets you confirm and post a lettered answer to an Inbox question through `cedarloom answer`. It makes no other write to GitHub and changes nothing of the watcher: to reorder its queue, use `cedarloom queue move`.
 
+![The CedarLoom panel in Orca: the Inbox tab with open owner steps and a lettered question, in a dark theme](docs/images/cedarloom-inbox.png)
+
 ## Install
 
 You need:
