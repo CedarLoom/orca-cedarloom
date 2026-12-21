@@ -12,7 +12,7 @@ permissions: {}
 jobs:
   release-please:
     if: github.repository == 'CedarLoom/orca-cedarloom'
-    uses: LandinHaus/workflows/.github/workflows/release-please.yml@a411b164bd9182002ef5d04b684e981901f4a320 # v0.11.1
+    uses: LandinHaus/workflows/.github/workflows/release-please.yml@54adaf0502e1f8dc2228813b2672b05fba7ab2d7 # v0.17.0
     permissions:
       contents: write
       pull-requests: write
@@ -32,6 +32,6 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: LandinHaus/workflows/actions/finish-release@a411b164bd9182002ef5d04b684e981901f4a320 # v0.11.1
+      - uses: LandinHaus/workflows/actions/finish-release@54adaf0502e1f8dc2228813b2672b05fba7ab2d7 # v0.17.0
         with:
           tag: ${{ needs.release-please.outputs.tag }}
