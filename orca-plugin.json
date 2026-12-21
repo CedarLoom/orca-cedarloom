@@ -50,8 +50,8 @@
     }
   ],
   "cover": {
-    "path": "docs/images/cedarloom-inbox.png",
-    "alt": "The CedarLoom panel Inbox tab: open owner steps and a question with lettered answer buttons, and a plugin update notice"
+    "path": "docs/images/cedarloom-cover.png",
+    "alt": "CedarLoom with its mark, next to the panel Inbox tab: open owner steps and a question with lettered answer buttons, and a plugin update notice"
   },
   "screenshots": [
     {
