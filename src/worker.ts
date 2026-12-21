@@ -2,10 +2,14 @@
 // it refreshes on start, every 5 minutes and when a panel asks. `cedarloom` runs read-only
 // (`capabilities`, then `todo`, `overview`, `queue`, `tasks` when its JSON contract fits) plus the one confirmed write (`answer`); Orca's
 // `workspace.list`, `terminal.list` and `terminal.focus` match a job's worktree to its Orca
-// workspace and focus its first terminal.
+// workspace and focus its first terminal. The other write is `orca plugin update` of this plugin, when the owner
+// presses Update (src/update.ts).
+import { dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { OrcaWorkerApi } from 'orca/worker'
-import { runCedarloom, type CedarloomRunner } from './cedarloom-runner'
+import { runCedarloom, runOrca, type CedarloomRunner } from './cedarloom-runner'
 import { emptySnapshot, inboxOf, type AnswerOutcome, type Snapshot } from './protocol'
+import { createUpdater, type UpdateDeps, type Updater } from './update'
 import { answerQuestion, parseAnswerInput, readSnapshot, readWork, type WorkspaceEntry, type WorkspaceLister } from './work'
 
 export const REFRESH_EVERY_MS = 5 * 60 * 1000
@@ -13,10 +17,9 @@ export const REFRESH_EVERY_MS = 5 * 60 * 1000
 export const TAB_KEY = 'tab'
 const STATUS_ITEM = 'inbox'
 
-/** Time, timers and the cedarloom command come in from outside, so tests run the worker without them. */
-export type WorkerDeps = {
+/** Time, timers, the commands, the plugin folder and the network come in from outside, so tests run the worker without them. */
+export type WorkerDeps = UpdateDeps & {
   cedarloom: CedarloomRunner
-  now: () => number
   every: (tick: () => void, ms: number) => () => void
 }
 
@@ -87,16 +90,20 @@ function validWorkspaceId(input: unknown): string | null {
   return typeof workspaceId === 'string' && workspaceId !== '' ? workspaceId : null
 }
 
+const wantsUsage = (input: unknown): boolean => !(typeof input === 'object' && input !== null && 'usage' in input && input.usage === false)
+
 type Refresher = { latest: () => Snapshot; refresh: () => Promise<Snapshot>; refreshFresh: () => Promise<Snapshot> }
 
 /** At most one refresh runs: a caller during one gets that one's result. `refreshFresh` runs a
  *  brand-new read after any active one settles, so post-write state is never masked by a stale poll. */
-function createRefresher(orca: OrcaWorkerApi, deps: WorkerDeps, workspaces: WorkspaceLister, signal: AbortSignal): Refresher {
+function createRefresher(orca: OrcaWorkerApi, deps: WorkerDeps, updater: Updater, signal: AbortSignal): Refresher {
+  const workspaces: WorkspaceLister = (s) => listWorkspaces(orca, s)
   let latest = emptySnapshot()
   let running: Promise<Snapshot> | null = null
   const once = async (): Promise<Snapshot> => {
     try {
-      latest = await readSnapshot(deps.cedarloom, deps.now, signal, workspaces)
+      const [read, update] = await Promise.all([readSnapshot(deps.cedarloom, deps.now, signal, workspaces), updater.state(signal)])
+      latest = { ...read, update }
     } finally {
       running = null
     }
@@ -161,7 +168,8 @@ export function start(orca: OrcaWorkerApi, deps: WorkerDeps): void {
   activeAborts.add(controller)
   const workspaces: WorkspaceLister = (signal) => listWorkspaces(orca, signal)
   const focusFirstTerminal = createTerminalFocuser(orca)
-  const refresher = createRefresher(orca, deps, workspaces, controller.signal)
+  const updater = createUpdater(deps, orca.storage, (message) => orca.log(message))
+  const refresher = createRefresher(orca, deps, updater, controller.signal)
   const runAnswer = createAnswerRunner(deps, refresher, controller.signal, onError)
   const background = (): void => {
     refresher.refresh().catch(onError)
@@ -169,7 +177,9 @@ export function start(orca: OrcaWorkerApi, deps: WorkerDeps): void {
   orca.panels.handle('cedarloom.snapshot', () => refresher.latest())
   orca.panels.handle('cedarloom.refresh', () => refresher.refresh())
   // A deactivate stops these reads too, not only the panel's own abort.
-  orca.panels.handle('cedarloom.work', (_input, { signal }) => readWork(deps.cedarloom, AbortSignal.any([controller.signal, signal]), workspaces))
+  orca.panels.handle('cedarloom.work', (input, { signal }) => readWork(deps.cedarloom, AbortSignal.any([controller.signal, signal]), workspaces, wantsUsage(input)))
+  // Its own signal: an update stops this worker, and that must not kill the command doing it.
+  orca.panels.handle('cedarloom.update', () => updater.update(new AbortController().signal))
   orca.panels.handle('cedarloom.focusTerminal', (input, { signal }) => {
     const workspaceId = validWorkspaceId(input)
     return workspaceId === null ? { focused: false } : focusFirstTerminal(workspaceId, AbortSignal.any([controller.signal, signal]))
@@ -190,6 +200,10 @@ export function start(orca: OrcaWorkerApi, deps: WorkerDeps): void {
 export default function activate(orca: OrcaWorkerApi): void {
   start(orca, {
     cedarloom: runCedarloom,
+    orca: runOrca,
+    // Orca imports this file from the plugin's own folder.
+    pluginDir: dirname(dirname(fileURLToPath(import.meta.url))),
+    fetch,
     now: Date.now,
     every: (tick, ms) => {
       const timer = setInterval(tick, ms)

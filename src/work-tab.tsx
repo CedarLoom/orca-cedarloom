@@ -1,10 +1,12 @@
-// The Work tab: what this machine's CedarLoom watcher runs and holds, its start order and its last
-// finished tasks, from `cedarloom overview --json --since 1m`, `cedarloom queue --json` and
-// `cedarloom tasks --json --since 30d`. Read when the tab opens and on Refresh.
+// The Work tab: what this machine's CedarLoom watcher runs, waits for and holds, its account usage, start order and
+// last finished tasks, from `cedarloom overview --json --since 1m`, `cedarloom run list --json`, `cedarloom queue
+// --json`, `cedarloom tasks --json --since 30d` and `cedarloom usage --json`. Read when the tab opens and on Refresh.
 import { atom, Badge, Callout, Heading, List, ListItem, plugin, read, RelativeTime, Row, set, Stack, Text, type OrcaNode } from 'orca'
 import { gitHubOpener, parseRepoRef, type LinkKind } from './github-links'
 import { errorCode } from './host-errors'
-import { CLI_CONTRACT, type GitHubLinks, type Work, type WorkFailure, type WorkHold, type WorkJob, type WorkStart, type WorkTask } from './protocol'
+import { CLI_CONTRACT, type GitHubLinks, type TokenUse, type UsageWindow, type Work, type WorkAccount, type WorkFailure, type WorkHold, type WorkJob, type WorkRun, type WorkStart, type WorkTask } from './protocol'
+import { showUsage } from './settings'
+import { UpdateControl } from './update-control'
 
 type WorkView = { loading: boolean; work: Work | null; error: string | null }
 
@@ -14,25 +16,40 @@ export function isWorkLoading(): boolean {
   return read(view).loading
 }
 
+export function resetWorkState(): void {
+  set(view, { loading: false, work: null, error: null })
+}
+
 export async function loadWork(): Promise<void> {
   if (read(view).loading) return
+  const usage = read(showUsage)
   set(view, { ...read(view), loading: true })
   try {
-    set(view, { loading: false, work: await plugin.request('cedarloom.work', undefined, { timeoutMs: 120_000 }), error: null })
+    set(view, { loading: false, work: await plugin.request('cedarloom.work', { usage }, { timeoutMs: 120_000 }), error: null })
   } catch (error: unknown) {
     set(view, { ...read(view), loading: false, error: errorCode(error) })
+    return
   }
+  // Show usage was switched on while a read without it ran.
+  if (!usage && read(showUsage)) await loadWork()
 }
 
 const READS = `${CLI_CONTRACT.major}.${CLI_CONTRACT.minor}`
 
+export function isNewerContract(contract: string | null, major: number): boolean {
+  return contract !== null && Number(contract.split('.')[0]) > major
+}
+
 /** The JSON contract the CLI prints (null: none) does not fit the one this panel reads. */
 function ContractFailure(props: { contract: string | null }) {
   const { contract } = props
-  if (contract !== null && Number(contract.split('.')[0]) > CLI_CONTRACT.major) {
+  if (isNewerContract(contract, CLI_CONTRACT.major)) {
     return (
       <Callout tone="warning" title="Update this panel">
-        {`The CedarLoom command line prints JSON contract ${contract}, newer than the contract ${READS} this panel reads. Update the CedarLoom Orca plugin, then press Refresh.`}
+        <Stack gap="xs">
+          <Text size="xs">{`The CedarLoom command line prints JSON contract ${contract}, newer than the contract ${READS} this panel reads. Update the CedarLoom Orca plugin, then press Refresh.`}</Text>
+          <UpdateControl />
+        </Stack>
       </Callout>
     )
   }
@@ -87,6 +104,13 @@ function jobActionProps(job: WorkJob, github: GitHubLinks) {
   return open === null ? {} : { icon: 'open-external' as const, onPress: open }
 }
 
+const thousands = (n: number): string => (n < 1000 ? String(n) : `${Math.round(n / 1000)}k`)
+
+/** As `cedarloom list` prints it: `tokens 152k of 2000k`, `?` before a read, without `of` when uncapped. */
+function tokenLine({ used, cap }: TokenUse): string {
+  return `tokens ${used === null ? '?' : thousands(used)}${cap === null ? '' : ` of ${thousands(cap)}`}`
+}
+
 export function JobItem(props: { job: WorkJob; github: GitHubLinks }) {
   const { job, github } = props
   const items = job.numbers.map((n) => `#${n}`).join(', ')
@@ -97,6 +121,7 @@ export function JobItem(props: { job: WorkJob; github: GitHubLinks }) {
         {job.status === 'needs-you' ? <Badge tone="warning">needs-you</Badge> : null}
         {job.sessionProvider === '' ? null : <Badge tone="neutral">{job.sessionProvider}</Badge>}
         {job.started === null ? null : <Text muted size="xs">Started <RelativeTime at={job.started} /></Text>}
+        {job.tokens === null || !read(showUsage) ? null : <Text muted size="xs">{tokenLine(job.tokens)}</Text>}
       </Row>
     </ListItem>
   )
@@ -136,26 +161,84 @@ function StartItem(props: { start: WorkStart; position: number; github: GitHubLi
   )
 }
 
+const refText = (issue: number | null, pr: number | null): string =>
+  [issue === null ? '' : `issue #${issue}`, pr === null ? '' : `pull request #${pr}`].filter((r) => r !== '').join(', ')
+
+// A run opens its pull request, else its issue; an outside tracker's issue number is no GitHub issue.
+function runOpenProps(run: WorkRun, github: GitHubLinks) {
+  let open: (() => Promise<void>) | null = null
+  if (run.pr !== null) open = gitHubOpener(github, run.repo, 'pull', run.pr)
+  else if (run.issue !== null && run.tracker === null) open = gitHubOpener(github, run.repo, 'issues', run.issue)
+  return open === null ? {} : { onPress: open }
+}
+
+function RunState(props: { waiting: WorkRun['waiting'] }) {
+  const { waiting } = props
+  if (waiting === null) return <Badge tone="neutral">running</Badge>
+  return (
+    <Row gap="xs" wrap>
+      <Badge tone="warning">{waiting.kind === 'hold' ? 'held' : `waits: ${waiting.kind}`}</Badge>
+      <Text muted size="xs">{waiting.reason}</Text>
+    </Row>
+  )
+}
+
+function RunItem(props: { run: WorkRun; github: GitHubLinks }) {
+  const { run, github } = props
+  const title = `${run.repo} ${refText(run.issue, run.pr)}`.trim() || run.runId
+  return (
+    <ListItem title={title} description={run.step === null ? 'no step running' : `step ${run.step}`} {...runOpenProps(run, github)}>
+      <RunState waiting={run.waiting} />
+    </ListItem>
+  )
+}
+
+// A window this close below its line, or past it, shows in the warning color: the watcher holds starts at the line.
+const NEAR_LINE_POINTS = 10
+
+function WindowText(props: { name: string; window: UsageWindow }) {
+  const { pct, line, resetsAt } = props.window
+  const color = pct >= line - NEAR_LINE_POINTS ? { tone: 'warning' as const } : { muted: true }
+  return (
+    <Text size="xs" {...color}>
+      {`${props.name} ${Math.round(pct)}% used, line ${line}%${resetsAt === null ? '' : ', resets '}`}
+      {resetsAt === null ? null : <RelativeTime at={resetsAt} />}
+    </Text>
+  )
+}
+
+function AccountItem(props: { account: WorkAccount }) {
+  const { account } = props
+  return (
+    <ListItem title={`${account.agent} account ${account.account}`}>
+      <Stack gap="xs">
+        <WindowText name="5-hour" window={account.fiveHour} />
+        <WindowText name="7-day" window={account.sevenDay} />
+        <Text muted size="xs">Read <RelativeTime at={account.readAt} /></Text>
+      </Stack>
+    </ListItem>
+  )
+}
+
 function TaskItem(props: { task: WorkTask; github: GitHubLinks }) {
   const { task } = props
-  const refs = [task.issue === null ? '' : `issue #${task.issue}`, task.pr === null ? '' : `pull request #${task.pr}`].filter((r) => r !== '').join(', ')
+  const refs = refText(task.issue, task.pr)
   const toMerge = task.toMerge === null ? '' : `, ${(task.toMerge / 3_600_000).toFixed(1)} h to merge`
+  const tokens = task.tokens === null || !read(showUsage) ? '' : `, tokens ${thousands(task.tokens)}`
   // A task that ended without a pull request opens its issue; one with neither, or one GitHub does not serve, opens nothing.
   const [kind, number] = task.pr === null ? (['issues', task.issue] as const) : (['pull', task.pr] as const)
   const open = number === null ? null : gitHubOpener(props.github, task.repo, kind, number)
   return (
-    <ListItem title={`${task.repo} ${refs}`.trimEnd()} description={`${task.outcome}, score ${task.score}${toMerge}`} disabled={open === null} {...(open === null ? {} : { onPress: open })}>
+    <ListItem title={`${task.repo} ${refs}`.trimEnd()} description={`${task.outcome}, score ${task.score}${toMerge}${tokens}`} disabled={open === null} {...(open === null ? {} : { onPress: open })}>
       <Text muted size="xs">Finished <RelativeTime at={task.ended} /></Text>
     </ListItem>
   )
 }
 
-function Finished(props: { finished: WorkTask[] | WorkFailure; github: GitHubLinks }) {
-  const { finished, github } = props
-  if (Array.isArray(finished)) {
-    return <Section title="Recently finished" empty="No task finished in the last 30 days.">{finished.map((task) => <TaskItem task={task} github={github} />)}</Section>
-  }
-  return <CedarloomFailure failure={finished} />
+/** A section read on its own: its rows, or why its read failed. */
+function ReadSection<T>(props: { title: string; empty: string; rows: T[] | WorkFailure; row: (item: T) => OrcaNode }) {
+  const { rows } = props
+  return Array.isArray(rows) ? <Section title={props.title} empty={props.empty}>{rows.map(props.row)}</Section> : <CedarloomFailure failure={rows} />
 }
 
 function Section(props: { title: string; empty: string; children: OrcaNode[] }) {
@@ -173,8 +256,12 @@ function WorkLists(props: { work: Work }) {
   return (
     <Stack gap="md">
       {work.watcherRunning ? null : <Callout tone="warning" title="Watcher not running">Start it with cedarloom start in a terminal.</Callout>}
+      <ReadSection title="Runs" empty="No flow run is open." rows={work.runs} row={(run) => <RunItem run={run} github={github} />} />
       <Section title="In progress" empty="No job runs.">{work.jobs.map((job) => <JobItem job={job} github={github} />)}</Section>
       <Section title="Held" empty="Nothing is held.">{work.held.map((hold) => <HoldItem hold={hold} github={github} />)}</Section>
+      {work.accounts === null || !read(showUsage) ? null : (
+        <ReadSection title="Accounts" empty="The watcher has no usage reading yet." rows={work.accounts} row={(account) => <AccountItem account={account} />} />
+      )}
       <Section title="Start order" empty="Nothing waits to start.">
         {work.starts.map((start, i) => <StartItem start={start} position={i + 1} github={github} />)}
       </Section>
@@ -183,7 +270,7 @@ function WorkLists(props: { work: Work }) {
           {work.unreached.map((at) => <ListItem title={at} {...openProps(at, github, 'issues')} />)}
         </Section>
       )}
-      <Finished finished={work.finished} github={github} />
+      <ReadSection title="Recently finished" empty="No task finished in the last 30 days." rows={work.finished} row={(task) => <TaskItem task={task} github={github} />} />
     </Stack>
   )
 }

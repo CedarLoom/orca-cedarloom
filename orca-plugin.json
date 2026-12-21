@@ -3,11 +3,11 @@
   "id": "cedarloom",
   "name": "CedarLoom",
   "version": "0.12.0",
-  "description": "Shows open CedarLoom owner steps and watcher work in Orca's sidebar.",
+  "description": "Shows open CedarLoom owner steps and watcher work in Orca's sidebar, and offers its own update.",
   "license": "MIT",
   "icon": "assets/icon.png",
   "engines": {
-    "orca": ">=1.4.248"
+    "orca": ">=1.4.252"
   },
   "execution": "trusted-worker",
   "pluginApi": 1,
