@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.13.0](https://github.com/CedarLoom/orca-cedarloom/compare/v0.12.0...v0.13.0) (2026-12-21)
+
+
+### ⚠ BREAKING CHANGES
+
+* the Work tab shows flow runs and usage, and the panel updates itself ([#139](https://github.com/CedarLoom/orca-cedarloom/issues/139))
+
+### Features
+
+* the Work tab shows flow runs and usage, and the panel updates itself ([#139](https://github.com/CedarLoom/orca-cedarloom/issues/139)) ([5df689a](https://github.com/CedarLoom/orca-cedarloom/commit/5df689a3c25dae14d686cf2233307116a596960d))
+
 ## [0.12.0](https://github.com/CedarLoom/orca-cedarloom/compare/v0.11.0...v0.12.0) (2026-12-21)
 
 
