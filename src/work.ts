@@ -1,13 +1,13 @@
 // Reads the local watcher and inbox: `cedarloom todo --json` and `cedarloom overview --json --since 1m`
-// on each refresh, and `cedarloom overview --json --since 1m`, `cedarloom queue --json` and
-// `cedarloom tasks --json --since 30d` for the Work tab, each only after `cedarloom capabilities --json`
-// prints a JSON contract that fits CLI_CONTRACT. Also runs the one write command,
+// on each refresh, and `cedarloom overview --json --since 1m`, `cedarloom queue --json`,
+// `cedarloom tasks --json --since 30d`, `cedarloom run list --json` and `cedarloom usage --json` for the Work tab,
+// each only after `cedarloom capabilities --json` prints a JSON contract that fits CLI_CONTRACT. Also runs the one write command,
 // `cedarloom answer <owner/repo#n> <letter>`, with a checked fixed argument array.
 // Fixed argument arrays run through runCedarloom (src/cedarloom-runner.ts), never through a shell.
 import { isAbsolute, resolve } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 import type { CedarloomRunner, CommandResult } from './cedarloom-runner'
-import { CLI_CONTRACT, NO_GITHUB, type AnswerLetter, type GitHubLinks, type AnswerOutcome, type Snapshot, type TodoStep, type Work, type WorkFailure, type WorkHold, type WorkJob, type WorkStart, type WorkTask } from './protocol'
+import { CLI_CONTRACT, NO_GITHUB, type AnswerLetter, type GitHubLinks, type AnswerOutcome, type Snapshot, type TodoStep, type TokenUse, type UsageWindow, type Work, type WorkAccount, type WorkFailure, type WorkHold, type WorkJob, type WorkRun, type WorkStart, type WorkTask } from './protocol'
 import { isAnswerLetter, isSafeQuestionId, parseStepQuestion } from './question-options'
 import { canonicalRepoRef } from './repo-ref'
 
@@ -22,6 +22,9 @@ export const OVERVIEW_ARGS = ['overview', '--json', '--since', '1m'] as const
 export const QUEUE_ARGS = ['queue', '--json'] as const
 // The tasks that ended within 30 days; the command prints every unfinished task as well.
 export const TASKS_ARGS = ['tasks', '--json', '--since', '30d'] as const
+// Open runs only: ended ones need --since.
+export const RUNS_ARGS = ['run', 'list', '--json'] as const
+export const USAGE_ARGS = ['usage', '--json'] as const
 
 const FINISHED_SHOWN = 10
 
@@ -71,12 +74,26 @@ function optionalText(value: unknown): string | null | undefined {
 
 type ParsedJob = Omit<WorkJob, 'workspaceId'> & { worktree: string | null }
 
+const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+const isCountOrNull = (value: unknown): value is number | null => value === null || isCount(value)
+
+/** `metrics.tokens` of a job: null when the CLI prints none, undefined when malformed. */
+function tokenUse(metrics: unknown): TokenUse | null | undefined {
+  if (metrics === undefined) return null
+  if (!isObject(metrics)) return undefined
+  const tokens = metrics['tokens']
+  if (tokens === undefined) return null
+  if (!isObject(tokens) || !isCountOrNull(tokens['used']) || !isCountOrNull(tokens['cap'])) return undefined
+  return { used: tokens['used'], cap: tokens['cap'] }
+}
+
 function job(item: unknown): ParsedJob | null {
   if (!isObject(item) || !isText(item['repo'])) return null
   const { numbers, titles } = item
   if (!Array.isArray(numbers) || !numbers.every(isNumber) || !Array.isArray(titles) || !titles.every(isText)) return null
   const worktree = optionalText(item['worktree'])
-  if (worktree === undefined) return null
+  const tokens = tokenUse(item['metrics'])
+  if (worktree === undefined || tokens === undefined) return null
   return {
     kind: textOr(item['kind'], 'job'),
     repo: item['repo'],
@@ -85,6 +102,7 @@ function job(item: unknown): ParsedJob | null {
     sessionProvider: textOr(item['sessionProvider'], ''),
     status: textOr(item['status'], ''),
     started: timeOf(item['started']),
+    tokens,
     worktree
   }
 }
@@ -108,7 +126,74 @@ function task(item: unknown): WorkTask | null {
   const started = timeOf(item['start'])
   const ended = timeOf(item['end'])
   if (!isNumberOrNull(issue) || !isNumberOrNull(pr) || typeof score !== 'number' || started === null || ended === null) return null
-  return { repo: item['repo'], issue, pr, outcome, score, ended, toMerge: outcome === 'merged' ? ended - started : null }
+  return { repo: item['repo'], issue, pr, outcome, score, ended, toMerge: outcome === 'merged' ? ended - started : null, tokens: taskTokens(item['tokens']) }
+}
+
+/** `tokens` of a task record: its main sessions' and subagents' tokens, cache reads left out; null without them. */
+function taskTokens(value: unknown): number | null {
+  if (!isObject(value)) return null
+  const { main, subagents } = value
+  return isCount(main) && isCount(subagents) ? main + subagents : null
+}
+
+const WAITS = ['gate', 'question', 'hold'] as const
+
+function waitingOf(value: unknown): WorkRun['waiting'] | undefined {
+  if (value === null) return null
+  if (!isObject(value) || !isText(value['reason'])) return undefined
+  const kind = WAITS.find((k) => k === value['kind'])
+  return kind === undefined ? undefined : { kind, reason: value['reason'] }
+}
+
+const isTextOrNull = (value: unknown): value is string | null => value === null || isText(value)
+
+function flowRun(item: unknown): WorkRun | null {
+  if (!isObject(item)) return null
+  const { runId, repo, issue, pr, step, tracker } = item
+  const waiting = waitingOf(item['waiting'])
+  if (!isText(runId) || !isTextOrNull(repo) || !isTextOrNull(step) || !isTextOrNull(tracker)) return null
+  if (!isNumberOrNull(issue) || !isNumberOrNull(pr) || waiting === undefined) return null
+  return { runId, repo: repo ?? '', tracker, issue, pr, step, waiting }
+}
+
+// What waits for the owner comes first, then what is held, then what runs.
+const WAIT_ORDER = { gate: 0, question: 0, hold: 1 } as const
+const RANKS = [0, 1, 2] as const
+const waitRank = (r: WorkRun): number => (r.waiting === null ? 2 : WAIT_ORDER[r.waiting.kind])
+
+function parseRuns(output: string): WorkRun[] | null {
+  const data = json(output)
+  const runs = isObject(data) ? listOf(data['runs'], flowRun) : null
+  return runs === null ? null : RANKS.flatMap((rank) => runs.filter((r) => waitRank(r) === rank))
+}
+
+function unreadableCount(output: string): number {
+  const data = json(output)
+  return isObject(data) && Array.isArray(data['unreadable']) ? data['unreadable'].length : 0
+}
+
+function usageWindow(value: unknown, line: unknown): UsageWindow | null {
+  if (!isObject(value) || typeof value['pct'] !== 'number' || typeof line !== 'number') return null
+  return { pct: value['pct'], line, resetsAt: timeOf(value['resetsAt']) }
+}
+
+function account(agent: string, readAt: number, item: unknown): WorkAccount | null {
+  if (!isObject(item) || !isCount(item['account']) || !isObject(item['lines'])) return null
+  const fiveHour = usageWindow(item['fiveHour'], item['lines']['fiveHour'])
+  const sevenDay = usageWindow(item['sevenDay'], item['lines']['weekly'])
+  return fiveHour === null || sevenDay === null ? null : { agent, account: item['account'], readAt, fiveHour, sevenDay }
+}
+
+function agentAccounts(item: unknown): WorkAccount[] | null {
+  if (!isObject(item)) return null
+  const { agent } = item
+  const readAt = timeOf(item['readAt'])
+  return isText(agent) && readAt !== null ? listOf(item['accounts'], (a) => account(agent, readAt, a)) : null
+}
+
+function parseUsage(output: string): WorkAccount[] | null {
+  const data = json(output)
+  return isObject(data) ? (listOf(data['agents'], agentAccounts)?.flat() ?? null) : null
 }
 
 function json(output: string): unknown {
@@ -173,7 +258,7 @@ function parseTasks(output: string): WorkTask[] | null {
 }
 
 function failed(failure: WorkFailure): Work {
-  return { failure, watcherRunning: false, jobs: [], held: [], starts: [], unreached: [], finished: [], github: NO_GITHUB }
+  return { failure, watcherRunning: false, runs: [], unreadableRuns: 0, accounts: null, jobs: [], held: [], starts: [], unreached: [], finished: [], github: NO_GITHUB }
 }
 
 /** The CLI warns on stderr and exits 1 when one of its reads (GitHub, the start order, an owner's
@@ -186,9 +271,10 @@ function readTodo(result: CommandResult): { todo: TodoStep[] | WorkFailure; part
   return { todo: { command: 'todo', code: result.failure ?? 'bad_output', exitStatus: result.exitStatus }, partial: false }
 }
 
-function readTasks(result: CommandResult): WorkTask[] | WorkFailure {
-  const tasks = readable(result) ? parseTasks(result.output) : null
-  return tasks ?? { command: 'tasks', code: result.failure ?? 'bad_output', exitStatus: result.exitStatus }
+/** A read of one Work tab section: its rows, or why it failed, which leaves the other sections shown. */
+function section<T>(command: WorkFailure['command'], result: CommandResult, parse: (output: string) => T[] | null): T[] | WorkFailure {
+  const rows = readable(result) ? parse(result.output) : null
+  return rows ?? { command, code: result.failure ?? 'bad_output', exitStatus: result.exitStatus }
 }
 
 /** The JSON contract a `capabilities --json` document names, or null for none. */
@@ -224,7 +310,7 @@ async function readCapabilities(run: CedarloomRunner, signal: AbortSignal): Prom
   return { failure: { command: 'capabilities', code: 'contract', exitStatus, contract: contract === null ? null : `${contract.major}.${contract.minor}` } }
 }
 
-export async function readSnapshot(run: CedarloomRunner, now: () => number, signal: AbortSignal, listWorkspaces: WorkspaceLister): Promise<Snapshot> {
+export async function readSnapshot(run: CedarloomRunner, now: () => number, signal: AbortSignal, listWorkspaces: WorkspaceLister): Promise<Omit<Snapshot, 'update'>> {
   const capabilities = await readCapabilities(run, signal)
   if ('failure' in capabilities) {
     const { failure } = capabilities
@@ -241,23 +327,47 @@ export async function readSnapshot(run: CedarloomRunner, now: () => number, sign
   return { status, refreshedAt: now(), todo, todoPartial: partial, jobs, github: capabilities.github }
 }
 
-export async function readWork(run: CedarloomRunner, signal: AbortSignal, listWorkspaces: WorkspaceLister): Promise<Work> {
+export async function readWork(run: CedarloomRunner, signal: AbortSignal, listWorkspaces: WorkspaceLister, withUsage: boolean): Promise<Work> {
   const capabilities = await readCapabilities(run, signal)
   if ('failure' in capabilities) return failed(capabilities.failure)
-  const [overview, queue, tasks] = await Promise.all([run(OVERVIEW_ARGS, signal), run(QUEUE_ARGS, signal), run(TASKS_ARGS, signal)])
+  const [overview, queue, tasks, runs, usage] = await Promise.all([
+    run(OVERVIEW_ARGS, signal),
+    run(QUEUE_ARGS, signal),
+    run(TASKS_ARGS, signal),
+    run(RUNS_ARGS, signal),
+    withUsage ? run(USAGE_ARGS, signal) : null
+  ])
   const work = readable(overview) ? parseOverview(overview.output) : null
   if (work === null) return failed({ command: 'overview', code: overview.failure ?? 'bad_output', exitStatus: overview.exitStatus })
   const order = readable(queue) ? parseQueue(queue.output) : null
   if (order === null) return failed({ command: 'queue', code: queue.failure ?? 'bad_output', exitStatus: queue.exitStatus })
-  const jobs = await attachWorkspaces(work.jobs, listWorkspaces, signal)
-  return { failure: null, watcherRunning: work.watcherRunning, jobs, held: work.held, ...order, finished: readTasks(tasks), github: capabilities.github }
+  return {
+    failure: null,
+    watcherRunning: work.watcherRunning,
+    runs: section('run list', runs, parseRuns),
+    unreadableRuns: unreadableCount(runs.output),
+    accounts: usage === null ? null : section('usage', usage, parseUsage),
+    jobs: await attachWorkspaces(work.jobs, listWorkspaces, signal),
+    held: work.held,
+    ...order,
+    finished: section('tasks', tasks, parseTasks),
+    github: capabilities.github
+  }
 }
 
 const MAX_MESSAGE_LENGTH = 240
 const CONTROL_CHARS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
 const SENSITIVE_LINE = /\bfile:\/\/|\bat\s+(?:async\s+)?(?:\S+\s+)?\(?[^()\s]+:\d+|\b(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|Bearer\s+\S+)|(?:^|[\s'"([=,])(?:\/[A-Za-z0-9._-]+\/|[A-Za-z]:\\)/i
 
-function firstSafeLine(text: string | undefined): string {
+/** The lines of a command's message as plain text, control characters out. Nothing is cut: an owner reads the access an
+ *  update asks for from these lines. */
+export function safeLines(text: unknown): string[] {
+  if (typeof text !== 'string') return []
+  const lines = stripVTControlCharacters(text).replace(/\r\n?/g, '\n').split('\n')
+  return lines.map((line) => line.replace(CONTROL_CHARS, ' ').trim()).filter((line) => line !== '')
+}
+
+export function firstSafeLine(text: string | undefined): string {
   if (text === undefined) return ''
   for (const rawLine of stripVTControlCharacters(text).replace(/\r\n?/g, '\n').split('\n')) {
     const clean = rawLine.replace(CONTROL_CHARS, ' ').trim()

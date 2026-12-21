@@ -1,28 +1,32 @@
-// Runs `cedarloom` commands with fixed argument arrays (spawn, never a shell), a
-// timeout, a stdout byte cap and the home folder: read-only refresh/work commands plus `answer`.
+// Runs `cedarloom` and `orca` commands with fixed argument arrays (spawn, never a shell), a
+// timeout, a stdout byte cap and the home folder. `cedarloom`: the read-only refresh/work commands plus `answer`.
+// `orca`: `plugin list` and `plugin update` of this plugin (src/update.ts).
 import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import { StringDecoder } from 'node:string_decoder'
 import type { CommandFailure } from './protocol'
 
 export const CEDARLOOM_TIMEOUT_MS = 55_000
+// An update clones the new release, so it gets longer than a read.
+export const ORCA_TIMEOUT_MS = 100_000
 // shortcut: `cedarloom tasks` prints every unfinished task whatever --since, about 1 KiB each; lower the cap once it can leave them out.
 export const MAX_WORK_OUTPUT_BYTES = 16 * 1024 * 1024
 export const MAX_STDERR_BYTES = 4096
 
 export type CommandResult = {
+  /** `cedarloom-missing` means the command itself was not found, for `orca` too. */
   failure: CommandFailure | null
   exitStatus: number | null
   output: string
   stderr?: string
 }
 
-/** Runs `cedarloom` with one of the fixed arrays in src/work.ts; tests pass their own. */
+/** Runs one command with one of the fixed arrays in src/work.ts or src/update.ts; tests pass their own. */
 export type CedarloomRunner = (args: readonly string[], signal: AbortSignal) => Promise<CommandResult>
 
-const ENV = { ...process.env, NO_COLOR: '1' }
+const ENV = { NO_COLOR: '1' }
 
-export const runCedarloom: CedarloomRunner = (args, signal) =>
+const runnerOf = (command: string, timeoutMs: number): CedarloomRunner => (args, signal) =>
   new Promise((resolve) => {
     // An aborted call starts no process: `answer` writes.
     if (signal.aborted) {
@@ -30,7 +34,7 @@ export const runCedarloom: CedarloomRunner = (args, signal) =>
       return
     }
     // shortcut: without a shell, Windows cannot start npm's `cedarloom.cmd` shim; resolve the shim's target if Windows needs it.
-    const child = spawn('cedarloom', [...args], { cwd: homedir(), env: ENV, windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(command, [...args], { cwd: homedir(), env: { ...process.env, ...ENV }, windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'] })
     let failure: CommandFailure | null = null
     child.on('error', (error: NodeJS.ErrnoException) => {
       failure ??= error.code === 'ENOENT' ? 'cedarloom-missing' : 'failed'
@@ -62,7 +66,7 @@ export const runCedarloom: CedarloomRunner = (args, signal) =>
       if (room > 0) errChunks.push(chunk.subarray(0, room))
       errBytes += chunk.length
     }
-    const timer = setTimeout(() => stop('timeout'), CEDARLOOM_TIMEOUT_MS)
+    const timer = setTimeout(() => stop('timeout'), timeoutMs)
     const onAbort = (): void => stop('failed')
     signal.addEventListener('abort', onAbort, { once: true })
     child.stdout.on('data', collect)
@@ -78,3 +82,8 @@ export const runCedarloom: CedarloomRunner = (args, signal) =>
       resolve({ failure: failure ?? (code === 0 ? null : 'failed'), exitStatus: failure === null ? code : null, output, stderr })
     })
   })
+
+export const runCedarloom = runnerOf('cedarloom', CEDARLOOM_TIMEOUT_MS)
+// On Linux, bare `orca` outside Orca's terminals is the GNOME screen reader; Orca's command there is `orca-ide`.
+export const ORCA_COMMAND = process.platform === 'linux' ? 'orca-ide' : 'orca'
+export const runOrca = runnerOf(ORCA_COMMAND, ORCA_TIMEOUT_MS)

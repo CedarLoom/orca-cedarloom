@@ -28,8 +28,8 @@ void test('untrusted inbox text renders as plain text and links open checked git
       { kind: 'gh-login', target: '', reason: 'gh: not logged in', command: ['gh', 'auth', 'login'] }
     ],
     jobs: [
-      { kind: 'follow-up', repo: 'example-org/harbor', numbers: [12], titles: [HOSTILE], sessionProvider: 'orca', status: 'needs-you', started: NOW, workspaceId: null },
-      { kind: 'worker', repo: 'example-org/compass', numbers: [5], titles: ['Still running'], sessionProvider: 'plain', status: 'running', started: NOW, workspaceId: null }
+      { kind: 'follow-up', repo: 'example-org/harbor', numbers: [12], titles: [HOSTILE], sessionProvider: 'orca', status: 'needs-you', started: NOW, workspaceId: null, tokens: null },
+      { kind: 'worker', repo: 'example-org/compass', numbers: [5], titles: ['Still running'], sessionProvider: 'plain', status: 'running', started: NOW, workspaceId: null, tokens: null }
     ]
   })
   const view = await mountWith(snapshot)
@@ -480,3 +480,51 @@ void test('a refused or host-failed answer shows plain text without Markdown and
   assert.deepEqual([secondView.errors, secondView.refusals], [[], []])
   await secondView.unmount()
 })
+
+void test('Update asks the worker to update and shows the approve command it answers', async () => {
+  const snapshot = state({ update: { command: 'orca plugin update cedarloom.cedarloom', release: '0.14.0' } })
+  const command = 'orca plugin update cedarloom.cedarloom --approve ap1-0123456789abcdef0123456789abcdef'
+  const host = mockHost({
+    requests: {
+      'cedarloom.snapshot': snapshot,
+      'cedarloom.refresh': snapshot,
+      'cedarloom.update': { kind: 'approval', command, grants: ['Runs its own code'] }
+    },
+    storage: { tab: 'inbox' }
+  })
+  const view = await mount(panel, { host })
+  await view.press({ type: 'Button', text: 'Update' })
+  assert.equal(view.find({ type: 'Code' })?.text, command)
+  await view.unmount()
+})
+
+void test('with Check for updates off a newer release shows no notice', async () => {
+  const snapshot = state({ update: { command: 'orca plugin update cedarloom.cedarloom', release: '0.14.0' } })
+  const host = mockHost({ requests: { 'cedarloom.snapshot': snapshot, 'cedarloom.refresh': snapshot }, storage: { tab: 'inbox', checkForUpdates: false } })
+  const view = await mount(panel, { host })
+  assert.equal(view.find({ type: 'Button', text: 'Update' }), null)
+  await view.unmount()
+})
+
+void test('Show usage off reads no usage and hides token lines and accounts', async () => {
+  const asked: unknown[] = []
+  const snapshot = fixtureSnapshot(NOW)
+  const host = mockHost({
+    requests: {
+      'cedarloom.snapshot': snapshot,
+      'cedarloom.refresh': snapshot,
+      'cedarloom.work': (input) => {
+        asked.push(input)
+        return fixtureWork(NOW)
+      }
+    },
+    storage: { tab: 'work', showUsage: false }
+  })
+  const view = await mount(panel, { host })
+  const titles = view.findAll({ type: 'ListItem' }).map((item) => String(item.props['title']))
+  assert.deepEqual(asked, [{ usage: false }])
+  assert.equal(titles.includes('claude account 1'), false)
+  assert.equal(view.findAll({ type: 'Text' }).some((text) => /tokens/.test(text.text)), false)
+  await view.unmount()
+})
+

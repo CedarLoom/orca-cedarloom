@@ -1,5 +1,6 @@
 // The CedarLoom panel: an Inbox tab backed by `cedarloom todo --json` and `cedarloom overview
-// --json --since 1m`, and a Work tab over the local watcher (src/work-tab.tsx).
+// --json --since 1m`, a Work tab over the local watcher (src/work-tab.tsx), the newer release notice and the two
+// switches (src/settings.tsx).
 // No build step: Orca strips the types and compiles the JSX when the panel loads.
 import {
   atom,
@@ -9,9 +10,11 @@ import {
   read,
   RelativeTime,
   Row,
+  Separator,
   set,
   Spinner,
   Stack,
+  Switch,
   Tab,
   Tabs,
   Text,
@@ -19,8 +22,10 @@ import {
 } from 'orca'
 import { errorCode } from './host-errors'
 import { InboxTab, reconcileInboxAnswerState, resetInboxAnswerState } from './inbox-tab'
-import { emptySnapshot, inboxOf, type Snapshot } from './protocol'
-import { isWorkLoading, loadWork, WorkTab } from './work-tab'
+import { CLI_CONTRACT, emptySnapshot, inboxOf, type Snapshot } from './protocol'
+import { checkForUpdates, showUsage } from './settings'
+import { panelUpdate, ReleaseNotice, resetUpdateState } from './update-control'
+import { isNewerContract, isWorkLoading, loadWork, resetWorkState, WorkTab } from './work-tab'
 
 const snapshot = atom<Snapshot>(emptySnapshot())
 const refreshing = atom(false)
@@ -30,6 +35,12 @@ const requestError = atom<string | null>(null)
 const tab = atom('tab', 'inbox', { persist: 'storage' })
 
 const activeTab = (): 'inbox' | 'work' => (read(tab) === 'work' ? 'work' : 'inbox')
+
+function show(next: Snapshot): void {
+  set(snapshot, next)
+  set(panelUpdate, next.update)
+  reconcileInboxAnswerState(next)
+}
 
 /** The snapshot, and the watcher's work while the Work tab shows. */
 function refreshAll(): void {
@@ -41,9 +52,7 @@ async function refreshNow(): Promise<void> {
   if (read(refreshing)) return
   set(refreshing, true)
   try {
-    const next = await plugin.request('cedarloom.refresh', undefined, { timeoutMs: 120_000 })
-    set(snapshot, next)
-    reconcileInboxAnswerState(next)
+    show(await plugin.request('cedarloom.refresh', undefined, { timeoutMs: 120_000 }))
     set(requestError, null)
   } catch (error: unknown) {
     set(requestError, errorCode(error))
@@ -54,21 +63,19 @@ async function refreshNow(): Promise<void> {
 
 export function setup(ctx: PanelContext): void {
   resetInboxAnswerState()
+  resetUpdateState()
+  resetWorkState()
   ctx.subscriptions.push(
     { dispose: resetInboxAnswerState },
     plugin.on('cedarloom.updated', (next) => {
-      set(snapshot, next)
-      reconcileInboxAnswerState(next)
+      show(next)
       set(requestError, null)
     })
   )
   // The last snapshot shows at once; the refresh below replaces it.
   void plugin.request('cedarloom.snapshot').then(
     (last) => {
-      if (read(snapshot).refreshedAt === null) {
-        set(snapshot, last)
-        reconcileInboxAnswerState(last)
-      }
+      if (read(snapshot).refreshedAt === null) show(last)
     },
     // A refresh that already answered shows its fresher state, not this failure.
     (error: unknown) => {
@@ -120,6 +127,31 @@ function Body(props: { state: Snapshot }) {
   )
 }
 
+function toggleUsage(on: boolean): void {
+  set(showUsage, on)
+  if (on && activeTab() === 'work') void loadWork()
+}
+
+function toggleUpdateCheck(on: boolean): void {
+  set(checkForUpdates, on)
+  if (on) void refreshNow()
+}
+
+function Settings() {
+  return (
+    <Stack gap="xs">
+      <Separator />
+      <Switch label="Show usage" checked={read(showUsage)} onChange={toggleUsage} />
+      <Switch label="Check for updates" checked={read(checkForUpdates)} onChange={toggleUpdateCheck} />
+    </Stack>
+  )
+}
+
+/** The contract callout already holds the Update button, so the release notice stays out of its way. */
+function needsNewerPanel(state: Snapshot): boolean {
+  return !Array.isArray(state.todo) && state.todo.code === 'contract' && isNewerContract(state.todo.contract ?? null, CLI_CONTRACT.major)
+}
+
 export default function Panel() {
   const state = read(snapshot)
   const error = read(requestError)
@@ -128,6 +160,8 @@ export default function Panel() {
       <Header state={state} />
       {error === null ? null : <Callout tone="danger" title="Refresh failed">{`Error code: ${error}`}</Callout>}
       <Body state={state} />
+      {state.status === 'not-loaded' ? null : <Settings />}
+      {needsNewerPanel(state) ? null : <ReleaseNotice />}
     </Stack>
   )
 }

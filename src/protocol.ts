@@ -6,13 +6,13 @@ export type CommandFailure = 'cedarloom-missing' | 'timeout' | 'too_large' | 'fa
 /** The JSON contract of the `cedarloom` command the worker's parsers read (cli/README.md#json-contract in CedarLoom/cedarloom):
  *  a command whose `capabilities --json` prints this major and at least this minor fits. The one place the version is written:
  *  src/contract.test.ts fails when the pinned @cedarloom/cli prints another major. */
-export const CLI_CONTRACT = { major: 6, minor: 0 } as const
+export const CLI_CONTRACT = { major: 7, minor: 0 } as const
 
 /** Why a `cedarloom` read failed: a command failure, `bad_output` for JSON of another shape, or `contract` when the JSON contract
  *  `cedarloom capabilities --json` prints does not fit `CLI_CONTRACT`; then `contract` holds it as `major.minor`, null for none.
  *  A failed `capabilities` carries the first safe line of what it printed as `message`. */
 export type WorkFailure = {
-  command: 'capabilities' | 'todo' | 'overview' | 'queue' | 'tasks'
+  command: 'capabilities' | 'todo' | 'overview' | 'queue' | 'tasks' | 'run list' | 'usage'
   code: CommandFailure | 'bad_output' | 'contract'
   exitStatus: number | null
   contract?: string | null
@@ -70,7 +70,30 @@ export type WorkJob = {
   status: string
   started: number | null
   workspaceId: string | null
+  /** Its token use against its cap (`metrics.tokens`), or null when the CLI prints none. */
+  tokens: TokenUse | null
 }
+
+/** `used` is null before the watcher's first read, `cap` is null without one. */
+export type TokenUse = { used: number | null; cap: number | null }
+
+/** An open flow run of `cedarloom run list --json`. `tracker` names an outside tracker whose issue `issue` is, else null.
+ *  `waiting` is what the run waits for, null while nothing holds it; its `reason` is untrusted text. */
+export type WorkRun = {
+  runId: string
+  repo: string
+  tracker: string | null
+  issue: number | null
+  pr: number | null
+  step: string | null
+  waiting: { kind: 'gate' | 'question' | 'hold'; reason: string } | null
+}
+
+/** One usage window of an agent account: percent used, the line the watcher holds starts at, and its reset time. */
+export type UsageWindow = { pct: number; line: number; resetsAt: number | null }
+
+/** One agent account of `cedarloom usage --json`. */
+export type WorkAccount = { agent: string; account: number; readAt: number; fiveHour: UsageWindow; sevenDay: UsageWindow }
 
 /** A hold the watcher logged (`held`): `at` is `owner/repo#n` or another log key, `reason` its text. */
 export type WorkHold = { at: string; time: number | null; reason: string }
@@ -96,6 +119,8 @@ export type WorkTask = {
   score: number
   ended: number
   toMerge: number | null
+  /** Its main sessions' and subagents' tokens, without cache reads; null when the task has none. */
+  tokens: number | null
 }
 
 /** Whether the CLI reads issues and pull requests through GitHub (`providers` of `cedarloom capabilities --json`): the panel
@@ -105,6 +130,20 @@ export type GitHubLinks = { issues: boolean; pulls: boolean; host: string }
 /** `cedarloom-failed`: both `todo` and `overview` failed, or `capabilities` stopped both. With `ok`, one of them or `todoPartial`
  *  may still report a partial read. */
 export type SnapshotStatus = 'not-loaded' | 'ok' | 'cedarloom-failed'
+
+/** How this panel can update itself. `command` is the `orca plugin update <key>` of this installed copy, null for a
+ *  development folder, which shows no Update button. `release` is a newer release, null for none or with the check off. */
+export type PanelUpdate = { command: string | null; release: string | null }
+
+export const NO_UPDATE: PanelUpdate = { command: null, release: null }
+
+/** What `orca plugin update` did. `command` is for the owner to read and run in a terminal: after `approval` it approves
+ *  the new access that `grants`, Orca's own lines, lists; the plugin itself never approves. */
+export type UpdateOutcome =
+  | { kind: 'updated'; version: string }
+  | { kind: 'unchanged'; message: string }
+  | { kind: 'approval'; command: string; grants: string[] }
+  | { kind: 'failed'; message: string; command: string | null }
 
 export type Snapshot = {
   status: SnapshotStatus
@@ -116,13 +155,19 @@ export type Snapshot = {
   /** Active jobs from `cedarloom overview --json --since 1m`, or why reading them failed. */
   jobs: WorkJob[] | WorkFailure
   github: GitHubLinks
+  update: PanelUpdate
 }
 
 /** The Work tab's data. `unreached`: queued issues (`owner/repo#n`) the watcher's last poll did not reach.
- *  `finished`: the last ten finished tasks, newest first, or why their read failed. */
+ *  `finished`: the last ten finished tasks, newest first, or why their read failed. `runs` and `accounts` likewise;
+ *  `accounts` is null with Show usage off, which does not read them. */
 export type Work = {
   failure: WorkFailure | null
   watcherRunning: boolean
+  runs: WorkRun[] | WorkFailure
+  /** Runs `cedarloom run list` could not read, so `runs` leaves them out. */
+  unreadableRuns: number
+  accounts: WorkAccount[] | WorkFailure | null
   jobs: WorkJob[]
   held: WorkHold[]
   starts: WorkStart[]
@@ -134,7 +179,7 @@ export type Work = {
 export const NO_GITHUB: GitHubLinks = { issues: false, pulls: false, host: 'github.com' }
 
 export function emptySnapshot(): Snapshot {
-  return { status: 'not-loaded', refreshedAt: null, todo: [], todoPartial: false, jobs: [], github: NO_GITHUB }
+  return { status: 'not-loaded', refreshedAt: null, todo: [], todoPartial: false, jobs: [], github: NO_GITHUB, update: NO_UPDATE }
 }
 
 /** The Inbox items in a snapshot and whether a failed or warned read may have left items out. */
@@ -147,8 +192,11 @@ export function inboxOf(snapshot: Snapshot): { steps: TodoStep[]; needsYou: Work
 
 declare module 'orca' {
   interface PluginRequests {
-    /** Runs `cedarloom capabilities --json`, then, when its contract fits, `cedarloom overview --json --since 1m`, `cedarloom queue --json` and `cedarloom tasks --json --since 30d` for the Work tab. */
-    'cedarloom.work': { output: Work }
+    /** Runs `cedarloom capabilities --json`, then, when its contract fits, `cedarloom overview --json --since 1m`, `cedarloom queue --json`,
+     *  `cedarloom tasks --json --since 30d`, `cedarloom run list --json` and, unless `usage` is false, `cedarloom usage --json` for the Work tab. */
+    'cedarloom.work': { input: { usage: boolean }; output: Work }
+    /** Runs `orca plugin update <this plugin's key> --json`. */
+    'cedarloom.update': { output: UpdateOutcome }
     /** The last snapshot, without running cedarloom. */
     'cedarloom.snapshot': { output: Snapshot }
     /** Runs `cedarloom capabilities --json`, then, when its contract fits, `cedarloom todo --json` and `cedarloom overview --json --since 1m` (or joins the refresh already running). */
