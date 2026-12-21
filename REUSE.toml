@@ -13,3 +13,10 @@ path = "assets/icon.png"
 precedence = "override"
 SPDX-FileCopyrightText = "2026 CedarLoom contributors"
 SPDX-License-Identifier = "LicenseRef-Brand"
+
+# The cover shows the CedarLoom mark in the brand's dark-background colors: also the brand's, not MIT.
+[[annotations]]
+path = "docs/images/cedarloom-cover.png"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 CedarLoom contributors"
+SPDX-License-Identifier = "LicenseRef-Brand"
