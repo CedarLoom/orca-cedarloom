@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { assert, hostError, mockHost, mountWorker, test } from 'orca/testing'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { runOrca, type CedarloomRunner, type CommandResult } from './cedarloom-runner'
+import { createUpdater, type UpdateDeps } from './update'
 import { start, type WorkerDeps } from './worker'
 import { parseAnswerInput } from './work'
 
@@ -781,8 +782,39 @@ const KEY = 'cedarloom.cedarloom'
 const CLI = process.platform === 'linux' ? 'orca-ide' : 'orca'
 const COMMAND = `${CLI} plugin update cedarloom.cedarloom`
 const HASH = 'a'.repeat(64)
-const listed = (kind: string): string =>
-  JSON.stringify({ ok: true, result: { plugins: [{ pluginKey: KEY, version: '0.12.0', isDev: false, source: { kind, url: 'https://github.com/CedarLoom/orca-cedarloom' } }] } })
+const REPO = 'https://github.com/CedarLoom/orca-cedarloom'
+const GIT = { kind: 'git', url: REPO, ref: 'v0.12.0' }
+
+/** Orca's user data folder with this plugin 0.12.0 installed from `source`, and `files` beside its install record. */
+async function withInstall(source: object, run: (pluginDir: string) => Promise<void>, files: Record<string, object> = {}): Promise<void> {
+  const userData = mkdtempSync(join(tmpdir(), 'cedarloom-userdata-'))
+  const all = { 'plugins/plugins.lock.json': { version: 1, plugins: { [KEY]: { pluginKey: KEY, version: '0.12.0', source } } }, ...files }
+  try {
+    for (const [name, value] of Object.entries(all)) {
+      mkdirSync(join(userData, name, '..'), { recursive: true })
+      writeFileSync(join(userData, name), JSON.stringify(value))
+    }
+    await run(join(userData, 'plugins', KEY, HASH))
+  } finally {
+    rmSync(userData, { recursive: true, force: true })
+  }
+}
+
+/** A catalog copy listing this plugin's `releases` as [version, minimumOrca], newest first. */
+const listing = (releases: readonly (readonly [string, string])[]) => ({
+  marketplace: { plugins: [{ id: KEY, releases: releases.map(([version, minimumOrca]) => ({ version, minimumOrca })) }] }
+})
+
+/** The release rules alone, over `deps` and an in-memory plugin storage. */
+function updaterOver(deps: Partial<UpdateDeps>, storage: Record<string, unknown> = {}) {
+  const values = new Map(Object.entries(storage))
+  const store = {
+    get: async (key: string) => values.get(key),
+    set: async (key: string, value: unknown) => void values.set(key, value)
+  }
+  const updater = createUpdater({ ...NO_UPDATES, now: () => NOW, ...deps }, store, () => undefined)
+  return { command: updater.command, release: () => updater.release(new AbortController().signal) }
+}
 
 async function mountUpdater(deps: Partial<WorkerDeps>, storage: Record<string, boolean> = {}) {
   const host = mockHost({ storage: { tab: 'inbox', ...storage }, results: { 'workspace.list': WORKSPACES } })
@@ -815,62 +847,80 @@ void test('Update runs orca plugin update for this plugin only and shows the app
   }
 })
 
+void test('the refresh answers before the release check, which posts the release afterwards', async () => {
+  await withInstall(GIT, async (pluginDir) => {
+    const tags = gate<Response>()
+    const worker = await mountUpdater({ pluginDir, fetch: async () => tags.promise })
+    assert.deepEqual((await worker.request('cedarloom.refresh')).update, { command: COMMAND, release: null })
+    tags.resolve(Response.json([{ name: 'v0.14.0' }]))
+    const posted = async (turns: number): Promise<boolean> => {
+      if (worker.posts.some((post) => JSON.stringify(post.payload).includes('"release":"0.14.0"'))) return true
+      if (turns === 0) return false
+      await flushWorker()
+      return posted(turns - 1)
+    }
+    assert.equal(await posted(1000), true)
+    await worker.deactivate()
+  })
+})
+
 void test('a GitHub install offers the newest version tag, asked again only after 6 hours, and nothing with the check off', async () => {
-  let tags = ['v0.12.0', 'v0.14.0', 'v0.13.0', 'nightly']
-  let now = NOW
-  const deps = {
-    orca: async () => ok(listed('git')),
-    pluginDir: `/data/plugins/${KEY}/${HASH}`,
-    fetch: async () => Response.json(tags.map((name) => ({ name }))),
-    now: () => now
-  }
-  const worker = await mountUpdater(deps)
-  const releases: (string | null)[] = []
-  const refresh = async (): Promise<void> => {
-    releases.push((await worker.request('cedarloom.refresh')).update.release)
-  }
-  await refresh()
-  tags = ['v0.15.0']
-  now = NOW + 5 * 60 * 60 * 1000
-  await refresh()
-  now = NOW + 7 * 60 * 60 * 1000
-  await refresh()
-  await worker.deactivate()
-  assert.deepEqual(releases, ['0.14.0', '0.14.0', '0.15.0'])
-  const off = await mountUpdater(deps, { checkForUpdates: false })
-  assert.deepEqual((await off.request('cedarloom.refresh')).update, { command: COMMAND, release: null })
-  await off.deactivate()
+  await withInstall(GIT, async (pluginDir) => {
+    let tags = ['v0.12.0', 'v0.14.0', 'v0.13.0', 'nightly']
+    let now = NOW
+    const deps = { pluginDir, fetch: async () => Response.json(tags.map((name) => ({ name }))), now: () => now }
+    const updater = updaterOver(deps)
+    const releases = [await updater.release()]
+    tags = ['v0.15.0']
+    now = NOW + 5 * 60 * 60 * 1000
+    releases.push(await updater.release())
+    now = NOW + 7 * 60 * 60 * 1000
+    releases.push(await updater.release())
+    assert.deepEqual(releases, ['0.14.0', '0.14.0', '0.15.0'])
+    assert.equal(await updaterOver(deps, { checkForUpdates: false }).release(), null)
+  })
 })
 
 void test('a failed tag request keeps the release found before it', async () => {
-  let reachable = true
-  let now = NOW
-  const worker = await mountUpdater({
-    orca: async () => ok(listed('git')),
-    pluginDir: `/data/plugins/${KEY}/${HASH}`,
-    fetch: async () => (reachable ? Response.json([{ name: 'v0.14.0' }]) : new Response('rate limited', { status: 403 })),
-    now: () => now
+  await withInstall(GIT, async (pluginDir) => {
+    let reachable = true
+    let now = NOW
+    const updater = updaterOver({
+      pluginDir,
+      fetch: async () => (reachable ? Response.json([{ name: 'v0.14.0' }]) : new Response('rate limited', { status: 403 })),
+      now: () => now
+    })
+    const first = await updater.release()
+    reachable = false
+    now = NOW + 7 * 60 * 60 * 1000
+    assert.deepEqual([first, await updater.release()], ['0.14.0', '0.14.0'])
   })
-  const first = (await worker.request('cedarloom.refresh')).update.release
-  reachable = false
-  now = NOW + 7 * 60 * 60 * 1000
-  const second = (await worker.request('cedarloom.refresh')).update.release
-  await worker.deactivate()
-  assert.deepEqual([first, second], ['0.14.0', '0.14.0'])
 })
 
-void test('a catalog install reads the newest release from the catalog copy on disk', async () => {
-  const userData = mkdtempSync(join(tmpdir(), 'cedarloom-catalog-'))
-  const snapshots = join(userData, 'plugins-data', 'marketplaces', 'snapshots')
-  mkdirSync(snapshots, { recursive: true })
-  writeFileSync(join(snapshots, 'one.v2.json'), JSON.stringify({ marketplace: { plugins: [{ id: KEY, releases: [{ version: '0.13.0' }] }, { id: 'other.plugin', releases: [{ version: '9.0.0' }] }] } }))
-  try {
-    const worker = await mountUpdater({ orca: async () => ok(listed('marketplace')), pluginDir: join(userData, 'plugins', KEY, HASH) })
-    assert.deepEqual((await worker.request('cedarloom.refresh')).update, { command: COMMAND, release: '0.13.0' })
-    await worker.deactivate()
-  } finally {
-    rmSync(userData, { recursive: true, force: true })
+void test('a commit-pinned install has no update command and is offered no release', async () => {
+  await withInstall({ kind: 'git', url: REPO, ref: 'b'.repeat(40) }, async (pluginDir) => {
+    const updater = updaterOver({ pluginDir, fetch: async () => Response.json([{ name: 'v0.14.0' }]) })
+    assert.deepEqual([await updater.command(), await updater.release()], [null, null])
+  })
+})
+
+void test('a catalog install is offered the newest release of its own catalog that this Orca can install', async () => {
+  const CATALOG = 'https://github.com/example-org/plugins.git'
+  const source = { kind: 'marketplace', marketplace: { url: CATALOG, ref: 'main' }, plugin: { url: REPO, ref: 'v0.12.0' } }
+  const files = {
+    'plugins-data/marketplaces/sources.json': {
+      sources: [
+        { id: 'other', source: { url: 'https://github.com/example-org/other.git', ref: 'main' } },
+        { id: 'own', source: { url: CATALOG, ref: 'main' } }
+      ]
+    },
+    'plugins-data/marketplaces/snapshots/own.v2.json': listing([['0.15.0', '9.0.0'], ['0.14.0', '1.4.252'], ['0.13.0', '1.4.0']]),
+    'plugins-data/marketplaces/snapshots/other.v2.json': listing([['0.20.0', '1.4.0']])
   }
+  await withInstall(source, async (pluginDir) => {
+    const updater = updaterOver({ pluginDir, orca: async () => ok('1.4.287\n') })
+    assert.deepEqual([await updater.command(), await updater.release()], [COMMAND, '0.14.0'])
+  }, files)
 })
 
 void test('a development folder has no key and runs no orca update', async () => {
@@ -878,7 +928,7 @@ void test('a development folder has no key and runs no orca update', async () =>
   const worker = await mountUpdater({
     orca: async (args) => {
       seen.push([...args])
-      return ok(listed('git'))
+      return ok('')
     }
   })
   assert.deepEqual((await worker.request('cedarloom.refresh')).update, { command: null, release: null })

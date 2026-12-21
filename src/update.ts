@@ -1,18 +1,18 @@
 // The panel's own update: how this plugin is installed, whether a newer release exists, and `orca plugin update`
 // for this plugin only. The plugin never passes `--approve`: an update that asks for more access stops at Orca, and
 // the panel shows the approve command for the owner to read and run.
-import { readdir, readFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { ORCA_COMMAND, type CedarloomRunner, type CommandResult } from './cedarloom-runner'
-import { NO_UPDATE, type PanelUpdate, type UpdateOutcome } from './protocol'
+import type { UpdateOutcome } from './protocol'
 import { firstSafeLine, safeLines } from './work'
 
-export const LIST_ARGS = ['plugin', 'list', '--json'] as const
+export const VERSION_ARGS = ['--version'] as const
 export const updateArgs = (key: string): readonly string[] => ['plugin', 'update', key, '--json']
 const updateCommand = (key: string): string => `${ORCA_COMMAND} plugin update ${key}`
 
 export const RELEASE_CHECK_EVERY_MS = 6 * 60 * 60 * 1000
-// The snapshot waits for the check, so a hanging `orca` or network gives up well before a `cedarloom` read would.
+// A hanging `orca` or network gives up, so a later refresh can check again.
 const CHECK_TIMEOUT_MS = 15_000
 /** The storage keys of the release check's last answer and of the panel's Check for updates switch. */
 export const RELEASE_KEY = 'releaseCheck'
@@ -24,6 +24,8 @@ const CONTENT_HASH = /^[0-9a-f]{32,64}$/
 const VERSION = /^v?(\d+)\.(\d+)\.(\d+)$/
 const GITHUB_REPO = /^(?:https:\/\/|ssh:\/\/git@|git@)github\.com[/:]([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/
 const FINGERPRINT = /^ap1-[0-9a-f]{32}$/
+// A ref Orca reads as a commit pin, which `orca plugin update` never moves.
+const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
 
 type Json = Record<string, unknown>
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -69,31 +71,43 @@ export function isNewer(a: string, b: string): boolean {
   return false
 }
 
-type Installed = { version: string; kind: string; url: string }
+type Installed = { version: string; source: Json }
 
-/** This plugin's entry in `orca plugin list --json`, or null when it cannot be read or is a development folder. */
-function installedEntry(output: string, key: string): Installed | null {
-  const data = json(output)
-  const plugins = isObject(data) && isObject(data['result']) ? listIn(data['result']['plugins']) : []
-  const entry = plugins.find((p): p is Json => isObject(p) && p['pluginKey'] === key)
-  if (entry === undefined || entry['isDev'] === true || typeof entry['version'] !== 'string') return null
-  const source = isObject(entry['source']) ? entry['source'] : {}
-  return { version: entry['version'], kind: String(source['kind']), url: String(source['url']) }
+const jsonFile = async (path: string): Promise<unknown> => json(await readFile(path, 'utf8'))
+
+/** This plugin's entry in Orca's install record (`<user data>/plugins/plugins.lock.json`), or null when it cannot be
+ *  read. `orca plugin list` leaves out the requested ref, so it cannot tell a commit pin. */
+async function installedEntry(userDataDir: string, key: string): Promise<Installed | null> {
+  const lock = await jsonFile(join(userDataDir, 'plugins', 'plugins.lock.json')).catch(() => null)
+  const entry = isObject(lock) && isObject(lock['plugins']) ? lock['plugins'][key] : null
+  if (!isObject(entry) || typeof entry['version'] !== 'string' || !isObject(entry['source'])) return null
+  return { version: entry['version'], source: entry['source'] }
 }
 
-/** The newest release of `key` in Orca's catalog copies on disk (`<user data>/plugins-data/marketplaces/snapshots`). */
-async function catalogRelease(userDataDir: string, key: string): Promise<string | null> {
-  const folder = join(userDataDir, 'plugins-data', 'marketplaces', 'snapshots')
-  const files = await readdir(folder)
-  const snapshots = await Promise.all(files.map(async (file) => json(await readFile(join(folder, file), 'utf8'))))
-  return newestVersion(snapshots.flatMap((snapshot) => releasesOf(snapshot, key)))
+/** The version Orca installs for a catalog install: from the catalog it came from (same URL and ref), the first
+ *  release, newest first, whose `minimumOrca` the running Orca meets. Null when there is none. */
+async function catalogRelease(deps: UpdateDeps, key: string, source: Json, signal: AbortSignal): Promise<string | null> {
+  const folder = join(userData(deps.pluginDir), 'plugins-data', 'marketplaces')
+  const sources = await jsonFile(join(folder, 'sources.json'))
+  const recorded = isObject(source['marketplace']) ? source['marketplace'] : {}
+  const own = listIn(isObject(sources) ? sources['sources'] : null).find(
+    (s): s is Json => isObject(s) && isObject(s['source']) && s['source']['url'] === recorded['url'] && s['source']['ref'] === recorded['ref']
+  )
+  if (own === undefined) return null
+  const snapshot = await jsonFile(join(folder, 'snapshots', `${String(own['id'])}.v2.json`))
+  const orca = /^\d+\.\d+\.\d+/.exec((await deps.orca(VERSION_ARGS, signal)).output.trim())?.[0]
+  if (orca === undefined) return null
+  const fits = releasesOf(snapshot, key).find(
+    (r): r is Json => isObject(r) && typeof r['minimumOrca'] === 'string' && !isNewer(r['minimumOrca'], orca)
+  )
+  return newestVersion([fits?.['version']])
 }
 
-/** The versions a catalog copy lists for `key`. */
+/** The releases a catalog copy lists for `key`. */
 function releasesOf(snapshot: unknown, key: string): unknown[] {
   const plugins = isObject(snapshot) && isObject(snapshot['marketplace']) ? listIn(snapshot['marketplace']['plugins']) : []
   const entries = plugins.filter((p): p is Json => isObject(p) && p['id'] === key)
-  return entries.flatMap((entry) => listIn(entry['releases']).map((r) => (isObject(r) ? r['version'] : null)))
+  return entries.flatMap((entry) => listIn(entry['releases']))
 }
 
 /** The newest version tag of a GitHub repository, asked without credentials. */
@@ -120,16 +134,26 @@ export type UpdateDeps = {
 type Store = { get: (key: string) => Promise<unknown>; set: (key: string, value: { checkedAt: number; latest: string | null }) => Promise<void> }
 
 export type Updater = {
-  /** What the panel shows about updating; never throws. */
-  state: (signal: AbortSignal) => Promise<PanelUpdate>
+  /** The command Update runs, or null when it could install nothing: a development folder or a commit pin. Reads
+   *  only a local file and never throws. */
+  command: () => Promise<string | null>
+  /** The newer release Orca can install, or null. It may ask GitHub or `orca`, so the Inbox does not wait for it.
+   *  Never throws. */
+  release: (signal: AbortSignal) => Promise<string | null>
   update: (signal: AbortSignal) => Promise<UpdateOutcome>
 }
+
+// `<user data>/plugins/<key>/<content hash>/`
+const userData = (pluginDir: string): string => dirname(dirname(dirname(pluginDir)))
+
+const isCommitPin = ({ kind, ref }: Json): boolean => kind === 'git' && COMMIT.test(String(ref))
 
 /** The newest release for an installed copy: a catalog install reads the catalog copy on disk, a GitHub install asks
  *  GitHub at most every 6 hours, failures included. */
 async function latestRelease(deps: UpdateDeps & { store: Store }, key: string, entry: Installed, signal: AbortSignal): Promise<string | null> {
-  if (entry.kind === 'marketplace') return catalogRelease(dirname(dirname(dirname(deps.pluginDir))), key)
-  if (entry.kind !== 'git') return null
+  const { kind, url } = entry.source
+  if (kind === 'marketplace') return catalogRelease(deps, key, entry.source, signal)
+  if (kind !== 'git') return null
   const { store } = deps
   const stored = await store.get(RELEASE_KEY)
   const last = isObject(stored) ? stored : {}
@@ -137,7 +161,7 @@ async function latestRelease(deps: UpdateDeps & { store: Store }, key: string, e
   if (typeof last['checkedAt'] === 'number' && deps.now() - last['checkedAt'] < RELEASE_CHECK_EVERY_MS) return known
   const checkedAt = deps.now()
   // A failed request still counts as this window's one, and keeps what an earlier one found.
-  const latest = await taggedRelease(entry.url, deps.fetch, signal).catch(() => known)
+  const latest = await taggedRelease(String(url), deps.fetch, signal).catch(() => known)
   await store.set(RELEASE_KEY, { checkedAt, latest })
   return latest
 }
@@ -177,25 +201,24 @@ function refused(error: Json, command: string, stderr: string | undefined): Upda
 
 export function createUpdater(deps: UpdateDeps, store: Store, log: (message: string) => void): Updater {
   const key = installedKey(deps.pluginDir)
-  // This worker runs one installed version until Orca restarts it, so one successful list read lasts.
-  let entry: Installed | null = null
-  const read = async (signal: AbortSignal): Promise<Installed | null> => {
-    if (key !== null && entry === null) entry = installedEntry((await deps.orca(LIST_ARGS, signal)).output, key)
-    return entry
-  }
-  const state = async (signal: AbortSignal): Promise<PanelUpdate> => {
-    if (key === null) return NO_UPDATE
-    const command = updateCommand(key)
-    if ((await store.get(CHECK_KEY)) === false) return { command, release: null }
-    const installed = await read(signal)
-    const latest = installed === null ? null : await latestRelease({ ...deps, store }, key, installed, signal)
-    return { command, release: installed !== null && latest !== null && isNewer(latest, installed.version) ? latest : null }
+  const read = (ownKey: string): Promise<Installed | null> => installedEntry(userData(deps.pluginDir), ownKey)
+  const newer = async (signal: AbortSignal): Promise<string | null> => {
+    if (key === null || (await store.get(CHECK_KEY)) === false) return null
+    const installed = await read(key)
+    if (installed === null || isCommitPin(installed.source)) return null
+    const latest = await latestRelease({ ...deps, store }, key, installed, signal)
+    return latest !== null && isNewer(latest, installed.version) ? latest : null
   }
   return {
-    state: (signal) =>
-      state(AbortSignal.any([signal, AbortSignal.timeout(CHECK_TIMEOUT_MS)])).catch((error: unknown) => {
+    command: async () => {
+      if (key === null) return null
+      const installed = await read(key)
+      return installed !== null && isCommitPin(installed.source) ? null : updateCommand(key)
+    },
+    release: (signal) =>
+      newer(AbortSignal.any([signal, AbortSignal.timeout(CHECK_TIMEOUT_MS)])).catch((error: unknown) => {
         log(`release check failed: ${String(error)}`)
-        return { command: key === null ? null : updateCommand(key), release: null }
+        return null
       }),
     update: async (signal) =>
       key === null

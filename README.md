@@ -55,7 +55,9 @@ A newer release shows a notice with an **Update** button; so does the **Update t
 
 When the new release asks for more access, Orca installs nothing. The panel then shows what Orca lists for it and the `orca plugin update <key> --approve <fingerprint>` command for you to run in a terminal. The plugin never passes `--approve`.
 
-With **Check for updates** on, a catalog install reads the newest release from Orca's catalog copy on disk. A GitHub install asks `https://api.github.com/repos/<owner>/<repo>/tags` for this plugin's repository, at most every 6 hours, with no credentials. A development folder (`orca plugin dev load`) shows no notice and no button.
+With **Check for updates** on, a catalog install reads Orca's copy on disk of the catalog it came from and is offered the newest release there that this Orca meets the `minimumOrca` of. A GitHub install asks `https://api.github.com/repos/<owner>/<repo>/tags` for this plugin's repository, at most every 6 hours, with no credentials. The check follows the Inbox and never delays it.
+
+A development folder (`orca plugin dev load`) and an install pinned to a commit, which Orca does not update, show no notice and no button. Install a tag or a branch to follow new releases.
 
 The plugin refreshes when Orca starts, when you open the panel, when you press Refresh, and every 5 minutes. During Refresh, the last Inbox and Work data stay shown and only the header shows a spinner. The Work tab reads the watcher when you open the tab and when you press Refresh on it.
 
@@ -93,11 +95,11 @@ When the Work tab opens and when you press Refresh on it:
 | `cedarloom run list --json` | the open flow runs and what each waits for |
 | `cedarloom usage --json` | each agent account's use against its usage lines (not with **Show usage** off) |
 
-In an installed copy, for its own update:
+In an installed copy, for its own update. The plugin reads its version and where it was installed from in Orca's `plugins/plugins.lock.json`:
 
 | Command | Does |
 | --- | --- |
-| `orca plugin list --json` | reads this plugin's version and where it was installed from (not with **Check for updates** off) |
+| `orca --version` | on a catalog install, picks the release this Orca can install (not with **Check for updates** off) |
 | `orca plugin update <key> --json` | when you press **Update**: installs the newer release of this plugin |
 
 When you confirm a lettered option on an Inbox question:

@@ -100,15 +100,26 @@ function createRefresher(orca: OrcaWorkerApi, deps: WorkerDeps, updater: Updater
   const workspaces: WorkspaceLister = (s) => listWorkspaces(orca, s)
   let latest = emptySnapshot()
   let running: Promise<Snapshot> | null = null
+  let checking: Promise<void> | null = null
+  // The release check asks `orca` or GitHub, so it follows the Inbox instead of holding it.
+  const checkRelease = async (): Promise<void> => {
+    const release = await updater.release(signal)
+    if (signal.aborted || release === latest.update.release) return
+    latest = { ...latest, update: { ...latest.update, release } }
+    orca.panels.post('cedarloom.updated', latest)
+  }
   const once = async (): Promise<Snapshot> => {
     try {
-      const [read, update] = await Promise.all([readSnapshot(deps.cedarloom, deps.now, signal, workspaces), updater.state(signal)])
-      latest = { ...read, update }
+      const [read, command] = await Promise.all([readSnapshot(deps.cedarloom, deps.now, signal, workspaces), updater.command()])
+      latest = { ...read, update: { command, release: latest.update.release } }
     } finally {
       running = null
     }
     if (!signal.aborted) {
       orca.panels.post('cedarloom.updated', latest)
+      checking ??= checkRelease().finally(() => {
+        checking = null
+      })
       await showCount(orca, latest)
     }
     return latest

@@ -174,7 +174,13 @@ function runOpenProps(run: WorkRun, github: GitHubLinks) {
 
 function RunState(props: { run: WorkRun }) {
   const { waiting, step } = props.run
-  if (waiting === null) return <Badge tone="neutral">{step === null ? 'between steps' : 'running'}</Badge>
+  if (waiting === null) {
+    return (
+      <Row>
+        <Badge tone="neutral">{step === null ? 'between steps' : 'running'}</Badge>
+      </Row>
+    )
+  }
   return (
     <Row gap="xs" wrap>
       <Badge tone="warning">{waiting.kind === 'hold' ? 'held' : `waits: ${waiting.kind}`}</Badge>
