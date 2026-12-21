@@ -444,29 +444,29 @@ const OPTIONED_TODO = JSON.stringify({
       reason: 'Choose cache path',
       question: {
         id: 'IC_kwDO123',
-        options: { A: { label: 'Use XDG cache', recommended: true }, B: { label: 'Keep local folder' } }
+        options: [
+          { letter: 'A', label: 'Use XDG cache', recommended: true },
+          { letter: 'B', label: 'Keep local folder' }
+        ]
       }
     },
     {
       kind: 'owner-issue',
       target: 'example-org/compass#10',
       reason: 'Pick format',
-      questionId: '2026-06-01T12:00:00Z',
-      options: [
-        { letter: 'A', label: 'JSON' },
-        { letter: 'B', label: 'YAML', recommended: true }
-      ]
-    },
-    {
-      kind: 'needs-human',
-      target: 'example-org/lantern#42',
-      questionId: 'IC_kwDO456',
-      reason: '```md\n- **A:** Ignored inside fence\n- **B:** Also ignored\n```\n`inline ```code``` ok`\nPick strategy\n\n- **A:** Retry once\n- **B:** Stop early (Recommended)   \n\n**Recommended (B):** Faster feedback'
+      question: {
+        id: '2026-06-01T12:00:00Z',
+        recommended: 'B',
+        options: [
+          { letter: 'A', label: 'JSON' },
+          { letter: 'B', label: 'YAML' }
+        ]
+      }
     }
   ]
 })
 
-void test('todo steps parse structured question, options array, option map, and formatted reason options', async () => {
+void test('todo steps parse the question the CLI prints: its id, options and recommended letter', async () => {
   const { worker } = await mountWith({ todo: ok(OPTIONED_TODO), overview: ok(OVERVIEW) })
   const snapshot = await worker.request('cedarloom.refresh')
   assert.deepEqual(snapshot.todo, [
@@ -491,17 +491,6 @@ void test('todo steps parse structured question, options array, option map, and 
         { letter: 'B', label: 'YAML', recommended: true }
       ],
       questionId: '2026-06-01T12:00:00Z'
-    },
-    {
-      kind: 'needs-human',
-      target: 'example-org/lantern#42',
-      reason: '```md\n- **A:** Ignored inside fence\n- **B:** Also ignored\n```\n`inline ```code``` ok`\nPick strategy\n\n- **A:** Retry once\n- **B:** Stop early (Recommended)   \n\n**Recommended (B):** Faster feedback',
-      command: null,
-      options: [
-        { letter: 'A', label: 'Retry once', recommended: false },
-        { letter: 'B', label: 'Stop early', recommended: true }
-      ],
-      questionId: 'IC_kwDO456'
     }
   ])
   await worker.deactivate()
@@ -514,26 +503,27 @@ void test('unsafe or incompatible optional question metadata degrades to a plain
         kind: 'owner-issue',
         target: 'example-org/compass#9',
         reason: 'Choose cache path',
-        options: [{ letter: 'A', label: 'latency < 50ms' }, { letter: 'B', label: 'Skip' }]
+        question: { id: 'IC_kwDO123', options: [{ letter: 'A', label: 'latency < 50ms' }, { letter: 'B', label: 'Skip' }] }
       },
-      {
-        kind: 'owner-issue',
-        target: 'example-org/compass#10',
-        reason: '- **A:** One\n- **B:** Two\n- **C:** Three\n- **D:** Four\n- **E:** Five'
-      },
+      { kind: 'owner-issue', target: 'example-org/compass#10', reason: 'Choose', question: { id: 'IC_kwDO124', options: [{ letter: 'A', label: 'One' }] } },
       {
         kind: 'owner-issue',
         target: 'example-org/compass#11',
-        reason: '- **A:** One\n- **B:** Two\n- **C:** '
-      }
+        reason: 'Choose',
+        question: { id: 'IC_kwDO125', options: ['A', 'B', 'C', 'D', 'E'].map((letter) => ({ letter, label: letter })) }
+      },
+      { kind: 'owner-issue', target: 'example-org/compass#12', reason: 'Choose', question: { id: 'IC_kwDO126', options: [{ letter: 'A', label: 'One' }, { letter: 'B', label: ' ' }] } },
+      { kind: 'owner-issue', target: 'example-org/compass#13', reason: 'Choose', questionId: 'IC_kwDO127', options: [{ letter: 'A', label: 'One' }, { letter: 'B', label: 'Two' }] }
     ]
   })
   const { worker: safeWorker } = await mountWith({ todo: ok(unsafeContent), overview: ok(OVERVIEW) })
   const safeSnap = await safeWorker.request('cedarloom.refresh')
   assert.deepEqual(safeSnap.todo, [
     { kind: 'owner-issue', target: 'example-org/compass#9', reason: 'Choose cache path', command: null },
-    { kind: 'owner-issue', target: 'example-org/compass#10', reason: '- **A:** One\n- **B:** Two\n- **C:** Three\n- **D:** Four\n- **E:** Five', command: null },
-    { kind: 'owner-issue', target: 'example-org/compass#11', reason: '- **A:** One\n- **B:** Two\n- **C:** ', command: null }
+    { kind: 'owner-issue', target: 'example-org/compass#10', reason: 'Choose', command: null },
+    { kind: 'owner-issue', target: 'example-org/compass#11', reason: 'Choose', command: null },
+    { kind: 'owner-issue', target: 'example-org/compass#12', reason: 'Choose', command: null },
+    { kind: 'owner-issue', target: 'example-org/compass#13', reason: 'Choose', command: null }
   ])
   await safeWorker.deactivate()
 
