@@ -56,7 +56,7 @@
   "screenshots": [
     {
       "path": "docs/images/cedarloom-work.png",
-      "alt": "The CedarLoom panel Work tab: jobs in progress, held, queued and recently finished by the watcher"
+      "alt": "The CedarLoom panel Work tab: flow runs, jobs in progress with their token use, held work, account limits and the start order"
     }
   ]
 }
