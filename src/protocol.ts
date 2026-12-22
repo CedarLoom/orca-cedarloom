@@ -33,7 +33,7 @@ export type QuestionOption = {
 export type AnswerRequest = {
   target: string
   letter: AnswerLetter
-  questionId?: string
+  questionId: string
 }
 
 /** Result of running `cedarloom answer <owner/repo#n> <letter>`. */
@@ -48,14 +48,18 @@ export type AnswerOutcome =
       message: string
     }
 
-/** One owner step from `cedarloom todo --json`. `target`, `reason` and option labels are untrusted text. */
+/** The open owner question of a step: the id its answer names, and its lettered options. */
+export type StepQuestion = { id: string; options: QuestionOption[] }
+
+/** One owner step from `cedarloom todo --json`. `target`, `reason`, `page` and option labels are untrusted text. */
 export type TodoStep = {
   kind: string
   target: string
   reason: string
   command: string[] | null
-  options?: QuestionOption[]
-  questionId?: string
+  /** The URL where the owner does the step by hand, null for none. */
+  page: string | null
+  question?: StepQuestion
 }
 
 /** A job the local watcher runs (`cedarloom overview --json`, `inProgress`): its issues or pull
@@ -129,7 +133,7 @@ export type GitHubLinks = { issues: boolean; pulls: boolean; host: string }
 
 /** `cedarloom-failed`: both `todo` and `overview` failed, or `capabilities` stopped both. With `ok`, one of them or `todoPartial`
  *  may still report a partial read. */
-export type SnapshotStatus = 'not-loaded' | 'ok' | 'cedarloom-failed'
+type SnapshotStatus = 'not-loaded' | 'ok' | 'cedarloom-failed'
 
 /** How this panel can update itself. `command` is the `orca plugin update <key>` of this installed copy, null for a
  *  development folder, which shows no Update button. `release` is a newer release, null for none or with the check off. */

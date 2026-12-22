@@ -1,9 +1,9 @@
 // Parses and validates the lettered question options (A to D) of a `cedarloom todo --json` step: its `question` object.
 // Wrong JSON types and unsafe untrusted content return null, so the step degrades safely to a plain
 // link row without breaking the Inbox.
-import type { AnswerLetter, QuestionOption } from './protocol'
+import type { AnswerLetter, QuestionOption, StepQuestion } from './protocol'
 
-export const ANSWER_LETTERS: readonly AnswerLetter[] = ['A', 'B', 'C', 'D']
+const ANSWER_LETTERS: readonly AnswerLetter[] = ['A', 'B', 'C', 'D']
 const CONTROL_CHARS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u
 const QUESTION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_+/=.:-]{0,255}$/
 const MAX_LABEL_LENGTH = 200
@@ -54,12 +54,6 @@ function checkOptionalRecommended(value: unknown): FieldCheck<AnswerLetter | nul
   return isAnswerLetter(value) ? { kind: 'ok', value } : { kind: 'ignore' }
 }
 
-function checkOptionalQuestionId(value: unknown): FieldCheck<string | null> {
-  if (value === undefined || value === null) return { kind: 'ok', value: null }
-  if (typeof value !== 'string') return { kind: 'ignore' }
-  return isSafeQuestionId(value) ? { kind: 'ok', value } : { kind: 'ignore' }
-}
-
 function parseOptionItem(item: unknown, recommended: AnswerLetter | null): FieldCheck<QuestionOption> {
   if (!isObject(item) || typeof item['letter'] !== 'string' || typeof item['label'] !== 'string') return { kind: 'ignore' }
   const isRec = item['recommended']
@@ -88,21 +82,10 @@ function parseOptionList(raw: readonly unknown[], recommended: AnswerLetter | nu
   return ordered === null ? { kind: 'ignore' } : { kind: 'ok', value: ordered }
 }
 
-export type ParsedStepQuestion = {
-  options: QuestionOption[]
-  questionId?: string
-}
-
-function toParsed(options: FieldCheck<QuestionOption[]>, qid: FieldCheck<string | null>): ParsedStepQuestion | null {
-  if (options.kind === 'ignore' || qid.kind === 'ignore') return null
-  return qid.value === null ? { options: options.value } : { options: options.value, questionId: qid.value }
-}
-
-/** Returns parsed options, or null when absent, of the wrong JSON types or unsafe untrusted content. */
-export function parseStepQuestion(item: Record<string, unknown>): ParsedStepQuestion | null {
+/** Returns the question, or null when absent, without an id or options, of the wrong JSON types or unsafe untrusted content. */
+export function parseStepQuestion(item: Record<string, unknown>): StepQuestion | null {
   const question = item['question']
-  if (!isObject(question)) return null
-  const options = question['options']
-  if (options === undefined || options === null) return null
-  return toParsed(parseOptions(options, question['recommended']), checkOptionalQuestionId(question['id']))
+  if (!isObject(question) || !isSafeQuestionId(question['id'])) return null
+  const options = parseOptions(question['options'], question['recommended'])
+  return options.kind === 'ignore' ? null : { id: question['id'], options: options.value }
 }

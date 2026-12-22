@@ -23,9 +23,9 @@ const HOSTILE = '<img src=x onerror="alert(1)"> **bold** [click](https://example
 void test('untrusted inbox text renders as plain text and links open checked github.com URLs', async () => {
   const snapshot = state({
     todo: [
-      { kind: 'needs-owner', target: 'example-org/lantern#42', reason: HOSTILE, command: null },
-      { kind: 'owner-issue', target: 'example-org/compass#9', reason: HOSTILE, command: null },
-      { kind: 'gh-login', target: '', reason: 'gh: not logged in', command: ['gh', 'auth', 'login'] }
+      { kind: 'needs-human', target: 'example-org/lantern#42', reason: HOSTILE, command: null, page: null },
+      { kind: 'owner-issue', target: 'example-org/compass#9', reason: HOSTILE, command: null, page: null },
+      { kind: 'login', target: '', reason: 'gh: not logged in', command: null, page: null }
     ],
     jobs: [
       { kind: 'follow-up', repo: 'example-org/harbor', numbers: [12], titles: [HOSTILE], sessionProvider: 'orca', status: 'needs-you', started: NOW, workspaceId: null, tokens: null },
@@ -36,7 +36,7 @@ void test('untrusted inbox text renders as plain text and links open checked git
   assert.equal(view.findAll({ type: 'ListItem' }).length, 4)
   assert.equal(view.find({ type: 'ListItem', label: 'Still running' }), null)
   assert.deepEqual([view.findAll({ type: 'Markdown' }).length, view.findAll({ type: 'Link' }).length], [0, 0])
-  // Press the needs-you job, the needs-owner pull request, and the owner-issue step.
+  // Press the needs-you job, the needs-human pull request, and the owner-issue step.
   const [jobItem, prItem, issueItem] = view.findAll({ type: 'ListItem', label: HOSTILE })
   assert.ok(jobItem && prItem && issueItem)
   await view.press(jobItem)
@@ -48,6 +48,21 @@ void test('untrusted inbox text renders as plain text and links open checked git
     { url: 'https://github.com/example-org/compass/issues/9' }
   ])
   assert.deepEqual([view.errors, view.refusals], [[], []])
+  await view.unmount()
+})
+
+const pageStep = (reason: string, page: string) => ({ kind: 'owner', target: '', reason, command: null, page })
+
+void test('a step page on the checked host opens, and any other page shows as text', async () => {
+  const view = await mountWith(state({ todo: [
+    pageStep('on the host', 'https://github.com/example-org/lantern/actions/runs/1'),
+    pageStep('another host', 'https://ci.example.com/run/1'),
+    pageStep('not https', 'http://github.com/example-org/lantern')
+  ] }))
+  await view.press({ type: 'ListItem', label: 'on the host' })
+  assert.deepEqual(view.host.callsOf('shell.openExternal'), [{ url: 'https://github.com/example-org/lantern/actions/runs/1' }])
+  assert.deepEqual(['another host', 'not https'].map((label) => view.find({ type: 'ListItem', label })?.props['onPress']), [undefined, undefined])
+  assert.deepEqual(view.findAll({ type: 'Text' }).map((t) => t.text).filter((t) => t.startsWith('Page: ')), ['Page: https://ci.example.com/run/1', 'Page: http://github.com/example-org/lantern'])
   await view.unmount()
 })
 
@@ -323,26 +338,33 @@ const TWO_OPTIONED_STEPS = [
     target: 'example-org/compass#9',
     reason: 'Choose cache directory',
     command: null,
-    questionId: 'IC_1',
-    options: [
-      { letter: 'A' as const, label: 'Use XDG cache', recommended: true },
-      { letter: 'B' as const, label: 'Keep project folder', recommended: false }
-    ]
+    page: null,
+    question: {
+      id: 'IC_1',
+      options: [
+        { letter: 'A' as const, label: 'Use XDG cache', recommended: true },
+        { letter: 'B' as const, label: 'Keep project folder', recommended: false }
+      ]
+    }
   },
   {
     kind: 'owner-issue',
     target: 'example-org/harbor#11',
     reason: 'Other question',
     command: null,
-    options: [
-      { letter: 'A' as const, label: 'Yes', recommended: true },
-      { letter: 'B' as const, label: 'No', recommended: false }
-    ]
+    page: null,
+    question: {
+      id: 'IC_4',
+      options: [
+        { letter: 'A' as const, label: 'Yes', recommended: true },
+        { letter: 'B' as const, label: 'No', recommended: false }
+      ]
+    }
   }
 ]
 
 void test('an Inbox question with lettered options asks to confirm before answering and keeps success feedback after row removal', async () => {
-  const answered: { target: string; letter: string; questionId?: string }[] = []
+  const answered: { target: string; letter: string; questionId: string }[] = []
   const answerCall = deferred<{ ok: true; target: string; letter: 'B'; summary: string }>()
   const snapshot = state({ todo: TWO_OPTIONED_STEPS })
   const host = mockHost({
@@ -388,11 +410,14 @@ const UPDATED_QUESTION_STEP = {
   target: 'example-org/compass#9',
   reason: 'Reset database?',
   command: null,
-  questionId: 'IC_2',
-  options: [
-    { letter: 'A' as const, label: 'Delete staging DB', recommended: false },
-    { letter: 'B' as const, label: 'Keep DB', recommended: true }
-  ]
+  page: null,
+  question: {
+    id: 'IC_2',
+    options: [
+      { letter: 'A' as const, label: 'Delete staging DB', recommended: false },
+      { letter: 'B' as const, label: 'Keep DB', recommended: true }
+    ]
+  }
 }
 
 void test('a refreshed question clears a stale pending confirmation so the owner cannot confirm outdated option text', async () => {
@@ -415,12 +440,12 @@ void test('a refreshed question clears a stale pending confirmation so the owner
   await view.post('cedarloom.updated', state({ todo: [UPDATED_QUESTION_STEP] }))
   await flush()
   assert.equal(view.find({ type: 'Button', text: 'Confirm' }), null)
-  // Also clears when there is no questionId and only the question text changes while option labels match.
-  const noIdStep = { kind: 'owner-issue', target: 'example-org/compass#9', reason: 'Retry the job?', command: null, options: [{ letter: 'A' as const, label: 'Yes', recommended: true }, { letter: 'B' as const, label: 'No', recommended: false }] }
-  await view.post('cedarloom.updated', state({ todo: [noIdStep] }))
+  // Also clears when only the question text changes while the id and option labels match.
+  const sameIdStep = { kind: 'owner-issue', target: 'example-org/compass#9', reason: 'Retry the job?', command: null, page: null, question: { id: 'IC_5', options: [{ letter: 'A' as const, label: 'Yes', recommended: true }, { letter: 'B' as const, label: 'No', recommended: false }] } }
+  await view.post('cedarloom.updated', state({ todo: [sameIdStep] }))
   await view.press({ type: 'Button', text: 'A: Yes (Recommended)' })
   assert.notEqual(view.find({ type: 'Button', text: 'Confirm' }), null)
-  await view.post('cedarloom.updated', state({ todo: [{ ...noIdStep, reason: 'Delete staging DB?' }] }))
+  await view.post('cedarloom.updated', state({ todo: [{ ...sameIdStep, reason: 'Delete staging DB?' }] }))
   assert.equal(view.find({ type: 'Button', text: 'Confirm' }), null)
   assert.deepEqual(answered, [])
   await view.unmount()
@@ -432,10 +457,14 @@ const HOSTILE_STEP = {
   target: 'example-org/lantern#42',
   reason: HOSTILE,
   command: null,
-  options: [
-    { letter: 'A' as const, label: HOSTILE_LABEL, recommended: false },
-    { letter: 'B' as const, label: 'Skip', recommended: true }
-  ]
+  page: null,
+  question: {
+    id: 'IC_3',
+    options: [
+      { letter: 'A' as const, label: HOSTILE_LABEL, recommended: false },
+      { letter: 'B' as const, label: 'Skip', recommended: true }
+    ]
+  }
 }
 
 void test('a refused or host-failed answer shows plain text without Markdown and unmount ignores stale settlement', async () => {

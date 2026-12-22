@@ -1,7 +1,7 @@
 // The Inbox tab: open owner steps from `cedarloom todo --json` and active jobs with status
 // `needs-you` from `cedarloom overview --json --since 1m`. Untrusted text goes into text props only.
 import { atom, Badge, Box, Button, Callout, EmptyState, IconButton, List, ListItem, plugin, read, Row, set, Spinner, Stack, Text } from 'orca'
-import { gitHubOpener, parseRepoRef } from './github-links'
+import { gitHubOpener, pageOpener, parseRepoRef } from './github-links'
 import { errorCode } from './host-errors'
 import { inboxOf, type AnswerOutcome, type GitHubLinks, type QuestionOption, type Snapshot, type TodoStep } from './protocol'
 import { CedarloomFailure, JobItem } from './work-tab'
@@ -25,8 +25,8 @@ function stepKeyOf(step: TodoStep): string {
 }
 
 function questionFingerprint(step: TodoStep): string {
-  const opts = (step.options ?? []).map((o) => `${o.letter}:${o.label}:${o.recommended ? '1' : '0'}`).join('\n')
-  return `${step.questionId ?? ''}|${step.reason}\n${opts}`
+  const opts = (step.question?.options ?? []).map((o) => `${o.letter}:${o.label}:${o.recommended ? '1' : '0'}`).join('\n')
+  return `${step.question?.id ?? ''}|${step.reason}\n${opts}`
 }
 
 /** Clears a pending confirmation when a refreshed snapshot removes or changes that step's question. */
@@ -39,7 +39,20 @@ export function reconcileInboxAnswerState(snapshot: Snapshot): void {
 }
 
 function linkKindOf(kind: string): 'pull' | 'issues' {
-  return kind === 'merge' || kind === 'needs-owner' || kind === 'needs-human' ? 'pull' : 'issues'
+  return kind === 'merge' || kind === 'needs-human' ? 'pull' : 'issues'
+}
+
+/** What a step's row opens: its `page` when that can open, else its target. A page that cannot open shows as text. */
+function linksOf(step: TodoStep, github: GitHubLinks, ref: { repo: string; number: number } | null) {
+  const page = step.page === null ? null : pageOpener(github, step.page)
+  const target = ref === null ? null : gitHubOpener(github, ref.repo, linkKindOf(step.kind), ref.number)
+  return { open: page ?? target, pageText: page === null ? step.page : null }
+}
+
+/** The lines under a step: the command that does it and, when the page cannot open, its address. */
+function notesOf(step: TodoStep, pageText: string | null): string[] {
+  const run = step.command === null ? [] : [`Run: ${step.command.join(' ')}`]
+  return pageText === null ? run : [...run, `Page: ${pageText}`]
 }
 
 function optionButtonText(option: QuestionOption): string {
@@ -58,11 +71,12 @@ function cancelChoice(): void {
 
 function stillMatchesOption(step: TodoStep, pending: PendingChoice): boolean {
   if (stepKeyOf(step) !== pending.key || questionFingerprint(step) !== pending.fingerprint) return false
-  return (step.options ?? []).some((o) => o.letter === pending.option.letter && o.label === pending.option.label)
+  return (step.question?.options ?? []).some((o) => o.letter === pending.option.letter && o.label === pending.option.label)
 }
 
 async function submitAnswer(step: TodoStep, pending: PendingChoice): Promise<void> {
-  if (read(submittingKey) !== null || read(pendingChoice) !== pending || !stillMatchesOption(step, pending)) {
+  const questionId = step.question?.id
+  if (questionId === undefined || read(submittingKey) !== null || read(pendingChoice) !== pending || !stillMatchesOption(step, pending)) {
     set(pendingChoice, null)
     return
   }
@@ -71,7 +85,7 @@ async function submitAnswer(step: TodoStep, pending: PendingChoice): Promise<voi
   set(submittingKey, pending.key)
   set(pendingChoice, null)
   set(lastAnswerOutcome, null)
-  const payload = step.questionId === undefined ? { target: step.target, letter: option.letter } : { target: step.target, letter: option.letter, questionId: step.questionId }
+  const payload = { target: step.target, letter: option.letter, questionId }
   try {
     const outcome = await plugin.request('cedarloom.answer', payload, { timeoutMs: 65_000 })
     if (gen === mountGeneration) set(lastAnswerOutcome, outcome)
@@ -137,7 +151,7 @@ function ConfirmAnswer(props: { step: TodoStep; pending: PendingChoice; busy: bo
 
 function OptionedTodoItem(props: { step: TodoStep; options: readonly QuestionOption[]; repoRef: { repo: string; number: number }; github: GitHubLinks }) {
   const { step, options, repoRef } = props
-  const open = gitHubOpener(props.github, repoRef.repo, linkKindOf(step.kind), repoRef.number)
+  const { open, pageText } = linksOf(step, props.github, repoRef)
   const key = stepKeyOf(step)
   const fingerprint = questionFingerprint(step)
   const pending = read(pendingChoice)
@@ -145,14 +159,13 @@ function OptionedTodoItem(props: { step: TodoStep; options: readonly QuestionOpt
   const activeSubmitting = read(submittingKey)
   const anyBusy = activeSubmitting !== null
   const thisBusy = activeSubmitting === key
-  const command = step.command === null ? null : step.command.join(' ')
   return (
     <ListItem title={step.reason} description={step.target}>
       <Stack gap="xs">
         <Row gap="xs" align="center" wrap>
           <Badge tone={step.kind === 'merge' ? 'success' : 'warning'}>{step.kind}</Badge>
           {open === null ? null : <IconButton icon="open-external" label="Open on GitHub" size="xs" variant="ghost" onPress={open} />}
-          {command === null ? null : <Text muted size="xs">{`Run: ${command}`}</Text>}
+          {notesOf(step, pageText).map((note) => <Text muted size="xs">{note}</Text>)}
         </Row>
         <Row gap="xs" wrap>
           {options.map((option) => (
@@ -171,18 +184,17 @@ function OptionedTodoItem(props: { step: TodoStep; options: readonly QuestionOpt
 function TodoItem(props: { step: TodoStep; github: GitHubLinks }) {
   const { step, github } = props
   const ref = parseRepoRef(step.target)
-  if (step.options !== undefined && step.options.length > 0 && ref !== null) {
-    return <OptionedTodoItem step={step} options={step.options} repoRef={ref} github={github} />
+  if (step.question !== undefined && ref !== null) {
+    return <OptionedTodoItem step={step} options={step.question.options} repoRef={ref} github={github} />
   }
-  const command = step.command === null ? null : step.command.join(' ')
   const descProps = step.target === '' ? {} : { description: step.target }
-  const open = ref === null ? null : gitHubOpener(github, ref.repo, linkKindOf(step.kind), ref.number)
+  const { open, pageText } = linksOf(step, github, ref)
   const linkProps = open === null ? {} : { icon: 'open-external' as const, onPress: open }
   return (
     <ListItem title={step.reason} {...descProps} {...linkProps}>
       <Row gap="xs" wrap>
         <Badge tone={step.kind === 'merge' ? 'success' : 'warning'}>{step.kind}</Badge>
-        {command === null ? null : <Text muted size="xs">{`Run: ${command}`}</Text>}
+        {notesOf(step, pageText).map((note) => <Text muted size="xs">{note}</Text>)}
       </Row>
     </ListItem>
   )

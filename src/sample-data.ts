@@ -19,19 +19,23 @@ export function fixtureSnapshot(now: number): Snapshot {
     status: 'ok',
     refreshedAt: now - 2 * 60 * 1000,
     todo: [
-      { kind: 'needs-owner', target: 'example-org/lantern#42', reason: 'labelled needs-owner: blocked: a required review missing', command: null },
-      { kind: 'merge', target: 'example-org/harbor#7', reason: 'green and clean, merge is off', command: ['gh', 'pr', 'merge', '7', '-R', 'example-org/harbor', '--squash'] },
+      { kind: 'needs-human', target: 'example-org/lantern#42', reason: 'labelled cl:needs-human: blocked: a required review missing', command: null, page: 'https://github.com/example-org/lantern/pull/42' },
+      { kind: 'merge', target: 'example-org/harbor#7', reason: 'green and clean, merge is off', command: ['cedarloom', 'merge'], page: null },
       {
         kind: 'owner-issue',
         target: 'example-org/compass#9',
         reason: 'labelled cl:needs-human: Choose the cache directory',
         command: null,
-        options: [
-          { letter: 'A', label: 'Use XDG cache folder', recommended: true },
-          { letter: 'B', label: 'Keep project local folder', recommended: false }
-        ]
+        page: 'https://github.com/example-org/compass/issues/9',
+        question: {
+          id: 'IC_1',
+          options: [
+            { letter: 'A', label: 'Use XDG cache folder', recommended: true },
+            { letter: 'B', label: 'Keep project local folder', recommended: false }
+          ]
+        }
       },
-      { kind: 'plugin-update', target: '', reason: 'cedarloom 0.37.0 is installed, 0.38.0 is released', command: ['cedarloom', 'update'] }
+      { kind: 'plugin-update', target: '', reason: 'cedarloom 0.37.0 is installed, 0.38.0 is released', command: ['cedarloom', 'update'], page: null }
     ],
     todoPartial: false,
     jobs: fixtureJobs(now),
