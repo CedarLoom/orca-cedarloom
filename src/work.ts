@@ -2,12 +2,12 @@
 // on each refresh, and `cedarloom overview --json --since 1m`, `cedarloom queue --json`,
 // `cedarloom tasks --json --since 30d`, `cedarloom run list --json` and `cedarloom usage --json` for the Work tab,
 // each only after `cedarloom capabilities --json` prints a JSON contract that fits CLI_CONTRACT. Also runs the one write command,
-// `cedarloom answer <owner/repo#n> <letter>`, with a checked fixed argument array.
+// `cedarloom answer <owner/repo#n> <letter> --question <id>`, with a checked fixed argument array.
 // Fixed argument arrays run through runCedarloom (src/cedarloom-runner.ts), never through a shell.
 import { isAbsolute, resolve } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 import type { CedarloomRunner, CommandResult } from './cedarloom-runner'
-import { CLI_CONTRACT, NO_GITHUB, type AnswerLetter, type GitHubLinks, type AnswerOutcome, type Snapshot, type TodoStep, type TokenUse, type UsageWindow, type Work, type WorkAccount, type WorkFailure, type WorkHold, type WorkJob, type WorkRun, type WorkStart, type WorkTask } from './protocol'
+import { CLI_CONTRACT, NO_GITHUB, type AnswerRequest, type GitHubLinks, type AnswerOutcome, type Snapshot, type TodoStep, type TokenUse, type UsageWindow, type Work, type WorkAccount, type WorkFailure, type WorkHold, type WorkJob, type WorkRun, type WorkStart, type WorkTask } from './protocol'
 import { isAnswerLetter, isSafeQuestionId, parseStepQuestion } from './question-options'
 import { canonicalRepoRef } from './repo-ref'
 
@@ -15,16 +15,16 @@ import { canonicalRepoRef } from './repo-ref'
 export type WorkspaceEntry = { id: string; path: string; hostId: string | null }
 export type WorkspaceLister = (signal: AbortSignal) => Promise<readonly WorkspaceEntry[]>
 
-export const CAPABILITIES_ARGS = ['capabilities', '--json'] as const
-export const TODO_ARGS = ['todo', '--json'] as const
+const CAPABILITIES_ARGS = ['capabilities', '--json'] as const
+const TODO_ARGS = ['todo', '--json'] as const
 // The panel shows no merges, so the overview reads those of the last minute only.
-export const OVERVIEW_ARGS = ['overview', '--json', '--since', '1m'] as const
-export const QUEUE_ARGS = ['queue', '--json'] as const
+const OVERVIEW_ARGS = ['overview', '--json', '--since', '1m'] as const
+const QUEUE_ARGS = ['queue', '--json'] as const
 // The tasks that ended within 30 days; the command prints every unfinished task as well.
-export const TASKS_ARGS = ['tasks', '--json', '--since', '30d'] as const
+const TASKS_ARGS = ['tasks', '--json', '--since', '30d'] as const
 // Open runs only: ended ones need --since.
-export const RUNS_ARGS = ['run', 'list', '--json'] as const
-export const USAGE_ARGS = ['usage', '--json'] as const
+const RUNS_ARGS = ['run', 'list', '--json'] as const
+const USAGE_ARGS = ['usage', '--json'] as const
 
 const FINISHED_SHOWN = 10
 
@@ -56,14 +56,11 @@ function optionalCommand(value: unknown): string[] | null | undefined {
 function todoStep(item: unknown): TodoStep | null {
   if (!isObject(item) || !isText(item['kind']) || item['kind'] === '' || !isText(item['target']) || !isText(item['reason'])) return null
   const command = optionalCommand(item['command'])
-  if (command === undefined) return null
+  const page = optionalText(item['page'])
+  if (command === undefined || page === undefined) return null
   const question = parseStepQuestion(item)
-  const step: TodoStep = { kind: item['kind'], target: item['target'], reason: item['reason'], command }
-  if (question !== null) {
-    step.options = question.options
-    if (question.questionId !== undefined) step.questionId = question.questionId
-  }
-  return step
+  const step: TodoStep = { kind: item['kind'], target: item['target'], reason: item['reason'], command, page }
+  return question === null ? step : { ...step, question }
 }
 
 /** Optional string field: null when absent, null or empty; undefined when malformed. */
@@ -377,30 +374,15 @@ export function firstSafeLine(text: string | undefined): string {
   return ''
 }
 
-export type ParsedAnswerInput = {
-  target: string
-  letter: AnswerLetter
-  questionId?: string
-}
-
-export function parseAnswerInput(input: unknown): ParsedAnswerInput | null {
-  if (!isObject(input) || !isText(input['target']) || !isAnswerLetter(input['letter'])) return null
+export function parseAnswerInput(input: unknown): AnswerRequest | null {
+  if (!isObject(input) || !isText(input['target']) || !isAnswerLetter(input['letter']) || !isSafeQuestionId(input['questionId'])) return null
   const target = canonicalRepoRef(input['target'])
-  if (target === null) return null
-  const rawQuestionId = input['questionId']
-  if (rawQuestionId !== undefined) {
-    if (!isSafeQuestionId(rawQuestionId)) return null
-    return { target, letter: input['letter'], questionId: rawQuestionId }
-  }
-  return { target, letter: input['letter'] }
+  return target === null ? null : { target, letter: input['letter'], questionId: input['questionId'] }
 }
 
-/** Fixed argument array for `cedarloom answer <owner/repo#n> <letter> [--question <id>]`. */
-export function answerArgs(parsed: ParsedAnswerInput): readonly string[] {
-  if (parsed.questionId !== undefined) {
-    return ['answer', parsed.target, parsed.letter, '--question', parsed.questionId]
-  }
-  return ['answer', parsed.target, parsed.letter]
+/** Fixed argument array for `cedarloom answer <owner/repo#n> <letter> --question <id>`. */
+function answerArgs({ target, letter, questionId }: AnswerRequest): readonly string[] {
+  return ['answer', target, letter, '--question', questionId]
 }
 
 function answerFailureMessage(result: CommandResult): { code: Extract<AnswerOutcome, { ok: false }>['code']; message: string } {

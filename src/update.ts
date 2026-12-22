@@ -7,16 +7,16 @@ import { ORCA_COMMAND, type CedarloomRunner, type CommandResult } from './cedarl
 import type { UpdateOutcome } from './protocol'
 import { firstSafeLine, safeLines } from './work'
 
-export const VERSION_ARGS = ['--version'] as const
-export const updateArgs = (key: string): readonly string[] => ['plugin', 'update', key, '--json']
+const VERSION_ARGS = ['--version'] as const
+const updateArgs = (key: string): readonly string[] => ['plugin', 'update', key, '--json']
 const updateCommand = (key: string): string => `${ORCA_COMMAND} plugin update ${key}`
 
-export const RELEASE_CHECK_EVERY_MS = 6 * 60 * 60 * 1000
+const RELEASE_CHECK_EVERY_MS = 6 * 60 * 60 * 1000
 // A hanging `orca` or network gives up, so a later refresh can check again.
 const CHECK_TIMEOUT_MS = 15_000
 /** The storage keys of the release check's last answer and of the panel's Check for updates switch. */
-export const RELEASE_KEY = 'releaseCheck'
-export const CHECK_KEY = 'checkForUpdates'
+const RELEASE_KEY = 'releaseCheck'
+const CHECK_KEY = 'checkForUpdates'
 
 // Orca installs a plugin to `<user data>/plugins/<publisher>.<id>/<content hash>/`; a development folder runs in place.
 const PLUGIN_KEY = /^[a-z0-9][a-z0-9-]*\.cedarloom$/
@@ -40,7 +40,7 @@ function json(text: string): unknown {
 }
 
 /** This plugin's Orca key when `pluginDir` is an installed copy, else null. */
-export function installedKey(pluginDir: string): string | null {
+function installedKey(pluginDir: string): string | null {
   const keyDir = dirname(pluginDir)
   const key = basename(keyDir)
   const installed = basename(dirname(keyDir)) === 'plugins' && PLUGIN_KEY.test(key) && CONTENT_HASH.test(basename(pluginDir))
@@ -48,7 +48,7 @@ export function installedKey(pluginDir: string): string | null {
 }
 
 /** The newest `vX.Y.Z` (or `X.Y.Z`) of `versions`, without its `v`, or null. */
-export function newestVersion(versions: readonly unknown[]): string | null {
+function newestVersion(versions: readonly unknown[]): string | null {
   let best: number[] | null = null
   for (const version of versions) {
     const match = typeof version === 'string' ? VERSION.exec(version) : null
@@ -60,7 +60,7 @@ export function newestVersion(versions: readonly unknown[]): string | null {
 }
 
 /** Whether version `a` is newer than `b`; false when either is not a version. */
-export function isNewer(a: string, b: string): boolean {
+function isNewer(a: string, b: string): boolean {
   const left = VERSION.exec(a)
   const right = VERSION.exec(b)
   if (left === null || right === null) return false

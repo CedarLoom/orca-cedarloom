@@ -6,12 +6,12 @@ import { homedir } from 'node:os'
 import { StringDecoder } from 'node:string_decoder'
 import type { CommandFailure } from './protocol'
 
-export const CEDARLOOM_TIMEOUT_MS = 55_000
+const CEDARLOOM_TIMEOUT_MS = 55_000
 // An update clones the new release, so it gets longer than a read.
-export const ORCA_TIMEOUT_MS = 100_000
+const ORCA_TIMEOUT_MS = 100_000
 // shortcut: `cedarloom tasks` prints every unfinished task whatever --since, about 1 KiB each; lower the cap once it can leave them out.
-export const MAX_WORK_OUTPUT_BYTES = 16 * 1024 * 1024
-export const MAX_STDERR_BYTES = 4096
+const MAX_WORK_OUTPUT_BYTES = 16 * 1024 * 1024
+const MAX_STDERR_BYTES = 4096
 
 export type CommandResult = {
   /** `cedarloom-missing` means the command itself was not found, for `orca` too. */

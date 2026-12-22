@@ -1,5 +1,6 @@
-// Opens an issue or pull request on the CLI's GitHub host. The URL is built from the repository name and number checked
-// here and the host src/work.ts checks from `githubHost`, never taken whole from CLI output.
+// Opens an issue, pull request or step page on the CLI's GitHub host, which src/work.ts checks from `githubHost`. An issue
+// or pull request URL is built from the repository name and number checked here; only a step's page is a URL from CLI
+// output, and it opens only when it is https on that host.
 import { shell } from 'orca'
 import type { GitHubLinks } from './protocol'
 import { isRepoName } from './repo-ref'
@@ -19,5 +20,16 @@ export function gitHubOpener(github: GitHubLinks, repo: string, kind: LinkKind, 
   const path = kind === 'pull' ? 'pull' : 'issues'
   return async () => {
     await shell.openExternal(`https://${github.host}/${repo}/${path}/${number}`)
+  }
+}
+
+/** The action that opens a step's `page`: an https URL on the CLI's GitHub host, written as it opens, else null. */
+export function pageOpener(github: GitHubLinks, page: string): (() => Promise<void>) | null {
+  // Without a GitHub provider the host is the default, not one the CLI named.
+  if (!(github.issues || github.pulls) || !URL.canParse(page)) return null
+  const url = new URL(page)
+  if (url.href !== page || url.protocol !== 'https:' || url.host !== github.host || url.username !== '' || url.password !== '') return null
+  return async () => {
+    await shell.openExternal(page)
   }
 }

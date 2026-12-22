@@ -1,0 +1,7 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "entry": ["src/worker.ts", "src/panel.tsx", "src/panel.check.ts", "src/*.test.{ts,tsx}"],
+  "project": ["src/**/*.{ts,tsx}"],
+  "includeEntryExports": true,
+  "ignoreDependencies": ["@cedarloom/cli", "orca", "orca-.*"]
+}

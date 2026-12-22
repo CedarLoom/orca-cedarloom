@@ -12,9 +12,9 @@ import { emptySnapshot, inboxOf, type AnswerOutcome, type Snapshot } from './pro
 import { createUpdater, type UpdateDeps, type Updater } from './update'
 import { answerQuestion, parseAnswerInput, readSnapshot, readWork, type WorkspaceEntry, type WorkspaceLister } from './work'
 
-export const REFRESH_EVERY_MS = 5 * 60 * 1000
+const REFRESH_EVERY_MS = 5 * 60 * 1000
 /** The storage key the panel's tab atom lives under (persist: 'storage'). */
-export const TAB_KEY = 'tab'
+const TAB_KEY = 'tab'
 const STATUS_ITEM = 'inbox'
 
 /** Time, timers, the commands, the plugin folder and the network come in from outside, so tests run the worker without them. */
@@ -208,6 +208,7 @@ export function start(orca: OrcaWorkerApi, deps: WorkerDeps): void {
   background()
 }
 
+/** @public Orca loads it. */
 export default function activate(orca: OrcaWorkerApi): void {
   start(orca, {
     cedarloom: runCedarloom,
@@ -223,6 +224,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
 }
 
+/** @public Orca calls it. */
 export function deactivate(): void {
   stopTimer?.()
   stopTimer = null

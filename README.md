@@ -31,7 +31,7 @@ Then:
 
 The CedarLoom panel in Orca's right sidebar fills in, and a bell with a number appears in the status bar at the bottom of Orca.
 
-- **Inbox tab**: every open step from `cedarloom todo --json` (`gh-login`, `plugin-update`, `watcher`, `merge`, `owner`, `needs-owner`, `needs-human`, `owner-issue` and any later kinds) and every active job from `cedarloom overview --json --since 1m` whose status is `needs-you`. A step whose question has lettered options (`A` to `D`) shows them as buttons; clicking one asks to confirm before the worker runs `cedarloom answer <owner/repo#n> <letter>` and shows the result. A job row whose `worktree` matches a local Orca workspace focuses that workspace's first terminal (falling back to GitHub if the workspace has no terminal or focus fails); other items tied to a repository and number open on GitHub, on the host `githubHost` of `cedarloom capabilities --json` names. Issues open there only when `cedarloom capabilities --json` names `github` as its issue provider, pull requests only when it names `github` as its repository provider, and a job or hold, whose number may be either, only when it names both; an item on another provider opens nothing.
+- **Inbox tab**: every open step from `cedarloom todo --json` (`login`, `issue-login`, `plugin-update`, `host-plugin`, `watcher`, `merge`, `needs-human`, `owner`, `owner-issue` and any later kinds) and every active job from `cedarloom overview --json --since 1m` whose status is `needs-you`. A step whose question has lettered options (`A` to `D`) shows them as buttons; clicking one asks to confirm before the worker runs `cedarloom answer <owner/repo#n> <letter> --question <id>` and shows the result. A step's page opens when it is an `https` URL on the host below and a GitHub provider is named; any other page shows as text. A job row whose `worktree` matches a local Orca workspace focuses that workspace's first terminal (falling back to GitHub if the workspace has no terminal or focus fails); other items tied to a repository and number open on GitHub, on the host `githubHost` of `cedarloom capabilities --json` names. Issues open there only when `cedarloom capabilities --json` names `github` as its issue provider, pull requests only when it names `github` as its repository provider, and a job or hold, whose number may be either, only when it names both; an item on another provider opens nothing.
 - **Work tab**, from the CedarLoom command line:
   - **Runs**: each open flow run with its issue, pull request, current step and what it waits for (an owner gate, a question or a hold, with its reason). Runs that wait for you come first, then held ones. A run row opens its pull request, else its issue; `cedarloom run list` names no worktree, so it focuses no terminal;
   - **In progress**: the watcher's jobs, each with its repository, issues or pull requests, session provider, status badge when waiting for you, start time and tokens used against its cap (`tokens 152k of 2000k`, `?` before a read);
@@ -106,7 +106,7 @@ When you confirm a lettered option on an Inbox question:
 
 | Command | Does |
 | --- | --- |
-| `cedarloom answer <owner/repo#n> <letter> [--question <id>]` | checks the newest question again and posts your chosen option as you |
+| `cedarloom answer <owner/repo#n> <letter> --question <id>` | checks that the question you saw is still the newest and posts your chosen option as you |
 
 ## Development
 

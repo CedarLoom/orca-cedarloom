@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { assert, hostError, mockHost, mountWorker, test } from 'orca/testing'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { runOrca, type CedarloomRunner, type CommandResult } from './cedarloom-runner'
+import { CAPABILITIES, OPTIONED_TODO, OVERVIEW, QUEUE, RUNS, TASKS, TODO, USAGE } from './fixtures'
 import { createUpdater, type UpdateDeps } from './update'
 import { start, type WorkerDeps } from './worker'
 import { parseAnswerInput } from './work'
@@ -14,74 +15,6 @@ import { parseAnswerInput } from './work'
 const NOW = Date.parse('2026-06-01T12:00:00Z')
 
 const ok = (output: string): CommandResult => ({ failure: null, exitStatus: 0, output })
-
-// Shaped from `cedarloom todo --json` (with owner-issue steps), names and numbers replaced with invented ones.
-const TODO = JSON.stringify({
-  steps: [
-    { kind: 'plugin-update', target: '', reason: 'cedarloom 0.37.0 is installed, 0.38.0 is released', command: ['cedarloom', 'update'] },
-    { kind: 'merge', target: 'example-org/harbor#7', reason: 'green and clean, merge is off', command: ['gh', 'pr', 'merge', '7', '-R', 'example-org/harbor', '--squash'] },
-    { kind: 'needs-owner', target: 'example-org/lantern#42', reason: 'labelled needs-owner: blocked: a required review missing', page: 'https://github.com/example-org/lantern/pull/42' },
-    { kind: 'owner-issue', target: 'example-org/compass#9', reason: 'labelled cl:needs-human: Choose the cache directory', page: 'https://github.com/example-org/compass/issues/9' }
-  ]
-})
-
-// Shaped from `cedarloom overview --json` (with branch and worktree), names, numbers, titles and ids replaced with invented ones.
-const OVERVIEW = `{
-  "since": "2026-06-01T11:59:00Z",
-  "health": { "running": true, "pid": 4120, "polled": "2026-06-01T11:58:10.000Z", "ended": null, "sessionProvider": "plain", "maxWorkers": "auto", "log": "watcher.log" },
-  "inProgress": [
-    { "kind": "coordinator", "repo": "example-org/lantern", "numbers": [12, 15], "titles": ["Cache parsed manifests", "Add a dark theme"], "sessionProvider": "plain", "branch": "feat/12-cache", "worktree": "/work/plain/lantern-12", "started": "2026-06-01T11:00:00.000Z", "status": "running", "job": "0b7c2f6e-1111-4c4c-9a9a-000000000001", "metrics": { "tokens": { "used": 152400, "cap": 2000000 } } },
-    { "kind": "follow-up", "repo": "example-org/harbor", "numbers": [40], "titles": [""], "sessionProvider": "orca", "branch": "fix/40-upload", "worktree": "/work/orca/harbor-40/", "started": "2026-06-01T11:30:00.000Z", "status": "needs-you", "job": "0b7c2f6e-1111-4c4c-9a9a-000000000002", "metrics": {} }
-  ],
-  "pullRequests": [
-    { "repo": "example-org/harbor", "number": 40, "title": "Fix the flaky upload test", "url": "https://github.com/example-org/harbor/pull/40", "checks": "pending", "mergeState": "unstable", "watcher": "skip: its follow-up worker runs", "followUps": 1, "needsOwner": null }
-  ],
-  "merged": [],
-  "held": [
-    { "at": "example-org/lantern#18", "time": "2026-06-01T10:00:00.000Z", "reason": "not picked: it waits for the next batch (readyIssues.batch 2), behind example-org/lantern#15" },
-    { "at": "example-org/compass ready issues", "time": "2026-06-01T09:00:00.000Z", "reason": "held: paused" }
-  ],
-  "next": []
-}`
-
-const QUEUE = `{
-  "starts": [
-    { "class": "ready", "source": "queue", "repo": "example-org/compass", "number": 3, "title": "Move the tests to Vitest", "priority": "high", "held": "not picked: it waits for room under the worker cap" },
-    { "class": "ready", "source": "label", "repo": "example-org/harbor", "number": 15, "title": "Build on the next Node.js release", "priority": "low", "held": null }
-  ],
-  "unreached": ["example-org/lantern#21"]
-}`
-
-const TASKS = `[
-  { "repo": "example-org/lantern", "issue": 12, "pr": 44, "outcome": "merged", "start": "2026-05-30T10:00:00.000Z", "end": "2026-05-30T11:30:00.000Z", "score": 100, "tokens": { "main": 270000, "subagents": 8000, "cacheReads": 5000000 } },
-  { "repo": "example-org/compass", "issue": 3, "pr": null, "outcome": "failed", "start": "2026-05-31T08:00:00.000Z", "end": "2026-05-31T09:00:00.000Z", "score": 41, "tokens": null },
-  { "repo": "example-org/harbor", "issue": null, "pr": 40, "outcome": "merged", "start": "2026-05-31T10:00:00.000Z", "end": "2026-06-01T12:00:00.000Z", "score": 67 },
-  { "repo": "example-org/lantern", "issue": 21, "pr": null, "outcome": null, "start": "2026-06-01T09:00:00.000Z", "end": null, "score": null }
-]`
-
-// Shaped from `cedarloom run list --json`: the fields the worker reads, names and numbers invented.
-const RUNS = JSON.stringify({
-  runs: [
-    { runId: 'run-3', repo: 'example-org/compass', tracker: null, issue: 3, pr: null, step: 'build', status: 'open', waiting: null },
-    { runId: 'run-18', repo: 'example-org/lantern', tracker: null, issue: 18, pr: null, step: null, status: 'open', waiting: { kind: 'hold', reason: 'held: claude at its usage line' } },
-    { runId: 'run-12', repo: 'example-org/lantern', tracker: null, issue: 12, pr: 44, step: 'merge', status: 'open', waiting: { kind: 'gate', reason: 'owner gate at this head' } }
-  ],
-  unreadable: [{ runId: 'run-9', error: 'the journal holds a torn line' }]
-})
-
-// Shaped from `cedarloom usage --json`.
-const USAGE = JSON.stringify({
-  agents: [
-    {
-      agent: 'claude',
-      readAt: '2026-06-01T11:58:00.000Z',
-      accounts: [{ account: 2, fiveHour: { pct: 74, resetsAt: '2026-06-01T14:00:00.000Z' }, sevenDay: { pct: 31.5, resetsAt: null }, lines: { fiveHour: 80, weekly: 90, from: 'account' } }]
-    }
-  ]
-})
-
-// Shaped from `cedarloom capabilities --json`, shortened to the fields the worker reads.
-const CAPABILITIES = JSON.stringify({ active: true, version: '0.59.0', contract: { major: 7, minor: 0 }, githubHost: 'github.com', providers: { repository: 'github', issues: 'github' } })
 
 // A CLI whose contract fits unless `answers` gives `capabilities`; a command it does not answer exits 2.
 function fakeCedarloom(answers: Record<string, CommandResult>): { cedarloom: CedarloomRunner; seen: string[][] } {
@@ -141,10 +74,10 @@ void test('each refresh runs todo and overview and counts todo steps plus needs-
   assert.equal(snapshot.refreshedAt, NOW)
   assert.equal(snapshot.todoPartial, false)
   assert.deepEqual(snapshot.todo, [
-    { kind: 'plugin-update', target: '', reason: 'cedarloom 0.37.0 is installed, 0.38.0 is released', command: ['cedarloom', 'update'] },
-    { kind: 'merge', target: 'example-org/harbor#7', reason: 'green and clean, merge is off', command: ['gh', 'pr', 'merge', '7', '-R', 'example-org/harbor', '--squash'] },
-    { kind: 'needs-owner', target: 'example-org/lantern#42', reason: 'labelled needs-owner: blocked: a required review missing', command: null },
-    { kind: 'owner-issue', target: 'example-org/compass#9', reason: 'labelled cl:needs-human: Choose the cache directory', command: null }
+    { kind: 'plugin-update', target: '', reason: 'cedarloom 0.37.0 is installed, 0.38.0 is released', command: ['cedarloom', 'update'], page: null },
+    { kind: 'merge', target: 'example-org/harbor#7', reason: 'green and clean, merge is off', command: ['cedarloom', 'merge'], page: null },
+    { kind: 'needs-human', target: 'example-org/lantern#42', reason: 'labelled cl:needs-human: blocked: a required review missing', command: null, page: 'https://github.com/example-org/lantern/pull/42' },
+    { kind: 'owner-issue', target: 'example-org/compass#9', reason: 'labelled cl:needs-human: Choose the cache directory', command: null, page: 'https://github.com/example-org/compass/issues/9' }
   ])
   assert.deepEqual(snapshot.jobs, [
     { kind: 'coordinator', repo: 'example-org/lantern', numbers: [12, 15], titles: ['Cache parsed manifests', 'Add a dark theme'], sessionProvider: 'plain', status: 'running', started: Date.parse('2026-06-01T11:00:00Z'), workspaceId: null, tokens: { used: 152400, cap: 2000000 } },
@@ -510,36 +443,6 @@ void test('workspace.list failure leaves jobs readable with null workspaceId', a
 
 const flushWorker = (): Promise<void> => new Promise((r) => setImmediate(r))
 
-const OPTIONED_TODO = JSON.stringify({
-  steps: [
-    {
-      kind: 'owner-issue',
-      target: 'example-org/compass#9',
-      reason: 'Choose cache path',
-      question: {
-        id: 'IC_kwDO123',
-        options: [
-          { letter: 'A', label: 'Use XDG cache', recommended: true },
-          { letter: 'B', label: 'Keep local folder' }
-        ]
-      }
-    },
-    {
-      kind: 'owner-issue',
-      target: 'example-org/compass#10',
-      reason: 'Pick format',
-      question: {
-        id: '2026-06-01T12:00:00Z',
-        recommended: 'B',
-        options: [
-          { letter: 'A', label: 'JSON' },
-          { letter: 'B', label: 'YAML' }
-        ]
-      }
-    }
-  ]
-})
-
 void test('todo steps parse the question the CLI prints: its id, options and recommended letter', async () => {
   const { worker } = await mountWith({ todo: ok(OPTIONED_TODO), overview: ok(OVERVIEW) })
   const snapshot = await worker.request('cedarloom.refresh')
@@ -549,28 +452,34 @@ void test('todo steps parse the question the CLI prints: its id, options and rec
       target: 'example-org/compass#9',
       reason: 'Choose cache path',
       command: null,
-      options: [
-        { letter: 'A', label: 'Use XDG cache', recommended: true },
-        { letter: 'B', label: 'Keep local folder', recommended: false }
-      ],
-      questionId: 'IC_kwDO123'
+      page: 'https://github.com/example-org/compass/issues/9',
+      question: {
+        id: 'IC_kwDO123',
+        options: [
+          { letter: 'A', label: 'Use XDG cache', recommended: true },
+          { letter: 'B', label: 'Keep local folder', recommended: false }
+        ]
+      }
     },
     {
       kind: 'owner-issue',
       target: 'example-org/compass#10',
       reason: 'Pick format',
       command: null,
-      options: [
-        { letter: 'A', label: 'JSON', recommended: false },
-        { letter: 'B', label: 'YAML', recommended: true }
-      ],
-      questionId: '2026-06-01T12:00:00Z'
+      page: 'https://github.com/example-org/compass/issues/10',
+      question: {
+        id: '2026-06-01T12:00:00Z',
+        options: [
+          { letter: 'A', label: 'JSON', recommended: false },
+          { letter: 'B', label: 'YAML', recommended: true }
+        ]
+      }
     }
   ])
   await worker.deactivate()
 })
 
-void test('unsafe or incompatible optional question metadata degrades to a plain row without dropping other steps', async () => {
+void test('a question without a safe id and lettered options degrades to a plain row without dropping other steps', async () => {
   const unsafeContent = JSON.stringify({
     steps: [
       {
@@ -587,17 +496,17 @@ void test('unsafe or incompatible optional question metadata degrades to a plain
         question: { id: 'IC_kwDO125', options: ['A', 'B', 'C', 'D', 'E'].map((letter) => ({ letter, label: letter })) }
       },
       { kind: 'owner-issue', target: 'example-org/compass#12', reason: 'Choose', question: { id: 'IC_kwDO126', options: [{ letter: 'A', label: 'One' }, { letter: 'B', label: ' ' }] } },
-      { kind: 'owner-issue', target: 'example-org/compass#13', reason: 'Choose', questionId: 'IC_kwDO127', options: [{ letter: 'A', label: 'One' }, { letter: 'B', label: 'Two' }] }
+      { kind: 'owner-issue', target: 'example-org/compass#13', reason: 'Choose', question: { options: [{ letter: 'A', label: 'One' }, { letter: 'B', label: 'Two' }] } }
     ]
   })
   const { worker: safeWorker } = await mountWith({ todo: ok(unsafeContent), overview: ok(OVERVIEW) })
   const safeSnap = await safeWorker.request('cedarloom.refresh')
   assert.deepEqual(safeSnap.todo, [
-    { kind: 'owner-issue', target: 'example-org/compass#9', reason: 'Choose cache path', command: null },
-    { kind: 'owner-issue', target: 'example-org/compass#10', reason: 'Choose', command: null },
-    { kind: 'owner-issue', target: 'example-org/compass#11', reason: 'Choose', command: null },
-    { kind: 'owner-issue', target: 'example-org/compass#12', reason: 'Choose', command: null },
-    { kind: 'owner-issue', target: 'example-org/compass#13', reason: 'Choose', command: null }
+    { kind: 'owner-issue', target: 'example-org/compass#9', reason: 'Choose cache path', command: null, page: null },
+    { kind: 'owner-issue', target: 'example-org/compass#10', reason: 'Choose', command: null, page: null },
+    { kind: 'owner-issue', target: 'example-org/compass#11', reason: 'Choose', command: null, page: null },
+    { kind: 'owner-issue', target: 'example-org/compass#12', reason: 'Choose', command: null, page: null },
+    { kind: 'owner-issue', target: 'example-org/compass#13', reason: 'Choose', command: null, page: null }
   ])
   await safeWorker.deactivate()
 
@@ -610,13 +519,13 @@ void test('unsafe or incompatible optional question metadata degrades to a plain
   const { worker: badWorker } = await mountWith({ todo: ok(badSchema), overview: ok(OVERVIEW) })
   const badSnap = await badWorker.request('cedarloom.refresh')
   assert.deepEqual(badSnap.todo, [
-    { kind: 'owner-issue', target: 'example-org/compass#9', reason: 'x', command: null },
-    { kind: 'merge', target: 'example-org/harbor#12', reason: 'Ready to merge', command: null }
+    { kind: 'owner-issue', target: 'example-org/compass#9', reason: 'x', command: null, page: null },
+    { kind: 'merge', target: 'example-org/harbor#12', reason: 'Ready to merge', command: null, page: null }
   ])
   await badWorker.deactivate()
 })
 
-void test('cedarloom.answer runs a fixed argument array with and without questionId and refreshes', async () => {
+void test('cedarloom.answer runs a fixed argument array naming the question, and refreshes', async () => {
   const { worker, seen } = await mountWith({
     todo: ok(TODO),
     overview: ok(OVERVIEW),
@@ -638,11 +547,6 @@ void test('cedarloom.answer runs a fixed argument array with and without questio
     ['todo', '--json'],
     ['overview', '--json', '--since', '1m']
   ])
-  seen.length = 0
-  const withoutId = await worker.request('cedarloom.answer', { target: 'example-org/compass#9', letter: 'A' })
-  assert.equal(withoutId.ok, true)
-  await flushWorker()
-  assert.deepEqual(seen[0], ['answer', 'example-org/compass#9', 'A'])
   await worker.deactivate()
 })
 
@@ -651,12 +555,12 @@ void test('cedarloom.answer rejects invalid, flag-like, or traversal targets, ba
   await worker.request('cedarloom.refresh')
   seen.length = 0
   const results = await Promise.all([
-    worker.request('cedarloom.answer', { target: '--help', letter: 'A' }),
-    worker.request('cedarloom.answer', { target: '--help/repo#1', letter: 'A' }),
-    worker.request('cedarloom.answer', { target: '-q/repo#1', letter: 'A' }),
-    worker.request('cedarloom.answer', { target: 'owner/..#1', letter: 'A' }),
-    worker.request('cedarloom.answer', { target: 'example-org/compass#0', letter: 'A' }),
-    worker.request('cedarloom.answer', { target: 'example-org/compass#9; rm -rf ~', letter: 'A' }),
+    worker.request('cedarloom.answer', { target: '--help', letter: 'A', questionId: 'IC_kwDO123' }),
+    worker.request('cedarloom.answer', { target: '--help/repo#1', letter: 'A', questionId: 'IC_kwDO123' }),
+    worker.request('cedarloom.answer', { target: '-q/repo#1', letter: 'A', questionId: 'IC_kwDO123' }),
+    worker.request('cedarloom.answer', { target: 'owner/..#1', letter: 'A', questionId: 'IC_kwDO123' }),
+    worker.request('cedarloom.answer', { target: 'example-org/compass#0', letter: 'A', questionId: 'IC_kwDO123' }),
+    worker.request('cedarloom.answer', { target: 'example-org/compass#9; rm -rf ~', letter: 'A', questionId: 'IC_kwDO123' }),
     worker.request('cedarloom.answer', { target: 'example-org/compass#9', letter: 'A', questionId: '--force' }),
     worker.request('cedarloom.answer', { target: 'example-org/compass#9', letter: 'A', questionId: 'a/../b' })
   ])
@@ -664,8 +568,10 @@ void test('cedarloom.answer rejects invalid, flag-like, or traversal targets, ba
     assert.equal(res.ok, false)
     if (!res.ok) assert.equal(res.code, 'invalid-input')
   }
-  assert.equal(parseAnswerInput({ target: 'example-org/compass#9', letter: 'E' }), null)
-  assert.equal(parseAnswerInput({ target: 'example-org/compass#9', letter: 'a' }), null)
+  // Without a question id the CLI would answer the newest question, which can be another one.
+  assert.equal(parseAnswerInput({ target: 'example-org/compass#9', letter: 'A' }), null)
+  assert.equal(parseAnswerInput({ target: 'example-org/compass#9', letter: 'E', questionId: 'IC_kwDO123' }), null)
+  assert.equal(parseAnswerInput({ target: 'example-org/compass#9', letter: 'a', questionId: 'IC_kwDO123' }), null)
   assert.deepEqual(seen, [])
   await worker.deactivate()
 })
@@ -702,7 +608,7 @@ void test('cedarloom.answer classifies refusals, missing CLI, a usage error, tim
       await worker.request('cedarloom.refresh')
       currentTodo = postTodo
       seen.length = 0
-      const outcome = await worker.request('cedarloom.answer', { target: 'example-org/compass#9', letter: 'A' })
+      const outcome = await worker.request('cedarloom.answer', { target: 'example-org/compass#9', letter: 'A', questionId: 'IC_kwDO123' })
       await flushWorker()
       const snap = await worker.request('cedarloom.snapshot')
       await worker.deactivate()
@@ -716,7 +622,7 @@ void test('cedarloom.answer classifies refusals, missing CLI, a usage error, tim
       assert.match(outcome.message, expectedPattern)
       assert.equal(/ghp_|\/Users\/|\[31m/.test(outcome.message), false)
     }
-    assert.deepEqual(seen[0], ['answer', 'example-org/compass#9', 'A'])
+    assert.deepEqual(seen[0], ['answer', 'example-org/compass#9', 'A', '--question', 'IC_kwDO123'])
     assert.equal(Array.isArray(snap.todo) && snap.todo.some((s) => s.reason === 'Post-answer step'), refreshes)
   }
 })
@@ -758,20 +664,20 @@ void test('cedarloom.answer refuses a second concurrent submission for the same 
   )
   await worker.request('cedarloom.refresh')
   const staleRefresh = worker.request('cedarloom.refresh')
-  const first = worker.request('cedarloom.answer', { target: 'example-org/compass#9', letter: 'A' })
+  const first = worker.request('cedarloom.answer', { target: 'example-org/compass#9', letter: 'A', questionId: 'IC_kwDO123' })
   await answerStarted.promise
-  const second = await worker.request('cedarloom.answer', { target: 'example-org/compass#9', letter: 'B' })
+  const second = await worker.request('cedarloom.answer', { target: 'example-org/compass#9', letter: 'B', questionId: 'IC_kwDO123' })
   assert.equal(!second.ok && second.code, 'in-flight')
   pendingAnswer.resolve(ok('example-org/compass#9: answered A (Use XDG cache)'))
   assert.equal((await first).ok, true)
-  const duringRefresh = await worker.request('cedarloom.answer', { target: 'example-org/compass#9', letter: 'B' })
+  const duringRefresh = await worker.request('cedarloom.answer', { target: 'example-org/compass#9', letter: 'B', questionId: 'IC_kwDO123' })
   assert.equal(!duringRefresh.ok && duringRefresh.code, 'in-flight')
   staleTodo.resolve(ok(TODO))
   await staleRefresh
   await flushWorker()
   const refreshed = await worker.request('cedarloom.snapshot')
-  assert.deepEqual(refreshed.todo, [{ kind: 'merge', target: 'example-org/harbor#12', reason: 'After answer refresh', command: null }])
-  const afterUnlock = await worker.request('cedarloom.answer', { target: 'example-org/compass#9', letter: 'B' })
+  assert.deepEqual(refreshed.todo, [{ kind: 'merge', target: 'example-org/harbor#12', reason: 'After answer refresh', command: null, page: null }])
+  const afterUnlock = await worker.request('cedarloom.answer', { target: 'example-org/compass#9', letter: 'B', questionId: 'IC_kwDO123' })
   assert.equal(afterUnlock.ok, true)
   await flushWorker()
   await worker.deactivate()
