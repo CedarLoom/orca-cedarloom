@@ -22,6 +22,7 @@ function mismatch(contract: string | null, update = INSTALLED) {
   return { ...answers(snapshot), 'cedarloom.work': { ...missingCedarloom(), failure } }
 }
 
+/** @public `orca plugin check` loads it. */
 export default defineCheck({
   inbox: { requests: answers(normal), storage: { tab: 'inbox' } },
   empty: { requests: answers(emptyOkSnapshot(now)), storage: { tab: 'inbox' } },

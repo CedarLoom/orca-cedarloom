@@ -23,13 +23,13 @@ export function gitHubOpener(github: GitHubLinks, repo: string, kind: LinkKind, 
   }
 }
 
-/** The action that opens a step's `page`: an https URL on the CLI's GitHub host, else null. */
+/** The action that opens a step's `page`: an https URL on the CLI's GitHub host, written as it opens, else null. */
 export function pageOpener(github: GitHubLinks, page: string): (() => Promise<void>) | null {
   // Without a GitHub provider the host is the default, not one the CLI named.
   if (!(github.issues || github.pulls) || !URL.canParse(page)) return null
   const url = new URL(page)
-  if (url.protocol !== 'https:' || url.host !== github.host || url.username !== '' || url.password !== '') return null
+  if (url.href !== page || url.protocol !== 'https:' || url.host !== github.host || url.username !== '' || url.password !== '') return null
   return async () => {
-    await shell.openExternal(url.href)
+    await shell.openExternal(page)
   }
 }

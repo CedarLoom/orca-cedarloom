@@ -42,11 +42,14 @@ function linkKindOf(kind: string): 'pull' | 'issues' {
   return kind === 'merge' || kind === 'needs-human' ? 'pull' : 'issues'
 }
 
-/** What a step's row opens: its `page` when that can open, else its target. A page that cannot open shows as text. */
+/** What a step's row opens: its `page` when that can open, else its target. The page shows as text unless it is the
+ *  target's own address, so the owner reads any other address before a press opens it. */
 function linksOf(step: TodoStep, github: GitHubLinks, ref: { repo: string; number: number } | null) {
   const page = step.page === null ? null : pageOpener(github, step.page)
-  const target = ref === null ? null : gitHubOpener(github, ref.repo, linkKindOf(step.kind), ref.number)
-  return { open: page ?? target, pageText: page === null ? step.page : null }
+  if (ref === null) return { open: page, pageText: step.page }
+  const kind = linkKindOf(step.kind)
+  const own = step.page === `https://${github.host}/${ref.repo}/${kind === 'pull' ? 'pull' : 'issues'}/${ref.number}`
+  return { open: page ?? gitHubOpener(github, ref.repo, kind, ref.number), pageText: own ? null : step.page }
 }
 
 /** The lines under a step: the command that does it and, when the page cannot open, its address. */

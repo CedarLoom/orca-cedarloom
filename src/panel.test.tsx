@@ -62,7 +62,7 @@ void test('a step page on the checked host opens, and any other page shows as te
   await view.press({ type: 'ListItem', label: 'on the host' })
   assert.deepEqual(view.host.callsOf('shell.openExternal'), [{ url: 'https://github.com/example-org/lantern/actions/runs/1' }])
   assert.deepEqual(['another host', 'not https'].map((label) => view.find({ type: 'ListItem', label })?.props['onPress']), [undefined, undefined])
-  assert.deepEqual(view.findAll({ type: 'Text' }).map((t) => t.text).filter((t) => t.startsWith('Page: ')), ['Page: https://ci.example.com/run/1', 'Page: http://github.com/example-org/lantern'])
+  assert.deepEqual(view.findAll({ type: 'Text' }).map((t) => t.text).filter((t) => t.startsWith('Page: ')), ['Page: https://github.com/example-org/lantern/actions/runs/1', 'Page: https://ci.example.com/run/1', 'Page: http://github.com/example-org/lantern'])
   await view.unmount()
 })
 
