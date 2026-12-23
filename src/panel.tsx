@@ -22,7 +22,7 @@ import {
 } from 'orca'
 import { errorCode } from './host-errors'
 import { InboxTab, reconcileInboxAnswerState, resetInboxAnswerState } from './inbox-tab'
-import { CLI_CONTRACT, emptySnapshot, inboxOf, type Snapshot } from './protocol'
+import { emptySnapshot, inboxOf, type Snapshot } from './protocol'
 import { checkForUpdates, showUsage } from './settings'
 import { panelUpdate, ReleaseNotice, resetUpdateState } from './update-control'
 import { isNewerContract, isWorkLoading, loadWork, resetWorkState, WorkTab } from './work-tab'
@@ -149,7 +149,7 @@ function Settings() {
 
 /** The contract callout already holds the Update button, so the release notice stays out of its way. */
 function needsNewerPanel(state: Snapshot): boolean {
-  return !Array.isArray(state.todo) && state.todo.code === 'contract' && isNewerContract(state.todo.contract ?? null, CLI_CONTRACT.major)
+  return !Array.isArray(state.todo) && state.todo.code === 'contract' && isNewerContract(state.todo.contract ?? null)
 }
 
 export default function Panel() {

@@ -34,20 +34,20 @@ export async function loadWork(): Promise<void> {
   if (!usage && read(showUsage)) await loadWork()
 }
 
-const READS = `${CLI_CONTRACT.major}.${CLI_CONTRACT.minor}`
+const READS = `${CLI_CONTRACT.oldest} to ${CLI_CONTRACT.newest}`
 
-export function isNewerContract(contract: string | null, major: number): boolean {
-  return contract !== null && Number(contract.split('.')[0]) > major
+export function isNewerContract(contract: string | null): boolean {
+  return contract !== null && Number(contract.split('.')[0]) > CLI_CONTRACT.newest
 }
 
-/** The JSON contract the CLI prints (null: none) does not fit the one this panel reads. */
+/** The JSON contract the CLI prints (null: none) does not fit those this panel reads. */
 function ContractFailure(props: { contract: string | null }) {
   const { contract } = props
-  if (isNewerContract(contract, CLI_CONTRACT.major)) {
+  if (isNewerContract(contract)) {
     return (
       <Callout tone="warning" title="Update this panel">
         <Stack gap="xs">
-          <Text size="xs">{`The CedarLoom command line prints JSON contract ${contract}, newer than the contract ${READS} this panel reads. Update the CedarLoom Orca plugin, then press Refresh.`}</Text>
+          <Text size="xs">{`The CedarLoom command line prints JSON contract ${contract}, newer than the contracts ${READS} this panel reads. Update the CedarLoom Orca plugin, then press Refresh.`}</Text>
           <UpdateControl />
         </Stack>
       </Callout>
@@ -55,7 +55,7 @@ function ContractFailure(props: { contract: string | null }) {
   }
   return (
     <Callout tone="warning" title="Update CedarLoom">
-      {`This panel reads JSON contract ${READS}, or a later minor of it, of the CedarLoom command line, which prints ${contract === null ? 'no contract' : `contract ${contract}`}. Update it with cedarloom update, then press Refresh.`}
+      {`This panel reads the JSON contracts ${READS} of the CedarLoom command line, which prints ${contract === null ? 'no contract' : `contract ${contract}`}. Update it with cedarloom update, then press Refresh.`}
     </Callout>
   )
 }
@@ -230,12 +230,13 @@ function TaskItem(props: { task: WorkTask; github: GitHubLinks }) {
   const { task } = props
   const refs = refText(task.issue, task.pr)
   const toMerge = task.toMerge === null ? '' : `, ${(task.toMerge / 3_600_000).toFixed(1)} h to merge`
+  const score = task.score === null ? '' : `, score ${task.score}`
   const tokens = task.tokens === null || !read(showUsage) ? '' : `, tokens ${thousands(task.tokens)}`
   // A task that ended without a pull request opens its issue; one with neither, or one GitHub does not serve, opens nothing.
   const [kind, number] = task.pr === null ? (['issues', task.issue] as const) : (['pull', task.pr] as const)
   const open = number === null ? null : gitHubOpener(props.github, task.repo, kind, number)
   return (
-    <ListItem title={`${task.repo} ${refs}`.trimEnd()} description={`${task.outcome}, score ${task.score}${toMerge}${tokens}`} disabled={open === null} {...(open === null ? {} : { onPress: open })}>
+    <ListItem title={`${task.repo} ${refs}`.trimEnd()} description={`${task.outcome}${score}${toMerge}${tokens}`} disabled={open === null} {...(open === null ? {} : { onPress: open })}>
       <Text muted size="xs">Finished <RelativeTime at={task.ended} /></Text>
     </ListItem>
   )

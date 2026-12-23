@@ -8,10 +8,10 @@ import { CLI_CONTRACT } from './protocol'
 
 const published = (name: string): unknown => JSON.parse(readFileSync(new URL(`../node_modules/@cedarloom/cli/contract/${name}`, import.meta.url), 'utf8'))
 
-void test('the panel reads the JSON contract major of the pinned @cedarloom/cli', () => {
+void test('the panel reads the JSON contract of the pinned @cedarloom/cli', () => {
   const contract = published('contract.json')
   assert.ok(
-    typeof contract === 'object' && contract !== null && 'major' in contract && contract.major === CLI_CONTRACT.major,
+    typeof contract === 'object' && contract !== null && 'major' in contract && Number(contract.major) >= CLI_CONTRACT.oldest && Number(contract.major) <= CLI_CONTRACT.newest,
     'update the panel to the new contract (cli/contract/ in CedarLoom/cedarloom), then CLI_CONTRACT in src/protocol.ts'
   )
 })

@@ -33,8 +33,8 @@ export default defineCheck({
   'inbox-elsewhere': { requests: elsewhere, storage: { tab: 'inbox' } },
   'work-elsewhere': { requests: elsewhere, storage: { tab: 'work' } },
   'contract-older': { requests: mismatch(null), storage: { tab: 'inbox' } },
-  'contract-newer': { requests: mismatch(`${CLI_CONTRACT.major + 1}.0`), storage: { tab: 'work' } },
-  'contract-newer-dev-folder': { requests: mismatch(`${CLI_CONTRACT.major + 1}.0`, NO_UPDATE), storage: { tab: 'work' } },
+  'contract-newer': { requests: mismatch(`${CLI_CONTRACT.newest + 1}.0`), storage: { tab: 'work' } },
+  'contract-newer-dev-folder': { requests: mismatch(`${CLI_CONTRACT.newest + 1}.0`, NO_UPDATE), storage: { tab: 'work' } },
   'partial-inbox': { requests: answers(partial), storage: { tab: 'inbox' } },
   'no-cedarloom': { requests: { ...answers(missingSnapshot()), 'cedarloom.work': missingCedarloom() }, storage: { tab: 'inbox' } },
   'refresh-failed': {

@@ -168,9 +168,9 @@ void test('the status bar command selects the Inbox tab', async () => {
   await worker.deactivate()
 })
 
-void test('a CLI of contract 7.x fits, and the reads run', async () => {
+void test('a CLI of contract 7 to 10 fits, and the reads run', async () => {
   await Promise.all(
-    [{ major: 7, minor: 0 }, { major: 7, minor: 3 }].map(async (contract) => {
+    [{ major: 7, minor: 0 }, { major: 8, minor: 1 }, { major: 9, minor: 0 }, { major: 10, minor: 0 }].map(async (contract) => {
       const { worker } = await mountWith({ capabilities: ok(JSON.stringify({ version: '0.50.0', contract })), todo: ok(TODO), overview: ok(OVERVIEW) })
       const snapshot = await worker.request('cedarloom.refresh')
       await worker.deactivate()
@@ -181,7 +181,7 @@ void test('a CLI of contract 7.x fits, and the reads run', async () => {
 
 void test('a CLI with another contract major or no contract gets the contract failure, and no read runs', async () => {
   const cases: [CommandResult, string | null][] = [
-    [ok(JSON.stringify({ version: '2.0.0', contract: { major: 8, minor: 0 } })), '8.0'],
+    [ok(JSON.stringify({ version: '2.0.0', contract: { major: 11, minor: 0 } })), '11.0'],
     [ok(JSON.stringify({ version: '0.58.0', contract: { major: 6, minor: 0 } })), '6.0'],
     [ok(JSON.stringify({ version: '0.54.0', contract: { major: 3, minor: 2 } })), '3.2'],
     [ok(JSON.stringify({ version: '0.40.0', contract: { major: 0, minor: 9 } })), '0.9'],
@@ -317,6 +317,14 @@ void test('a Work read reports watcherRunning: false when the watcher is not run
 })
 
 const endedOn = (day: number) => ({ repo: 'example-org/lantern', issue: day, pr: null, outcome: 'failed', start: '2026-05-01T00:00:00.000Z', end: `2026-05-${String(day).padStart(2, '0')}T00:00:00.000Z`, score: 50 })
+
+void test('a task that ended in the queue has no score and stays in the finished list', async () => {
+  const closed = { repo: 'example-org/lantern', issue: null, pr: 38, outcome: 'closed', start: '2026-05-29T10:00:00.000Z', end: '2026-05-29T12:00:00.000Z', score: null }
+  const { worker } = await mountWith({ overview: ok(OVERVIEW), queue: ok(QUEUE), tasks: ok(JSON.stringify([closed])) })
+  const { finished } = await worker.request('cedarloom.work')
+  await worker.deactivate()
+  assert.deepEqual(finished, [{ repo: 'example-org/lantern', issue: null, pr: 38, outcome: 'closed', score: null, ended: Date.parse('2026-05-29T12:00:00Z'), toMerge: null, tokens: null }])
+})
 
 void test('the finished tasks are the newest ten', async () => {
   const tasks = ok(JSON.stringify([3, 1, 12, 7, 5, 9, 2, 11, 4, 8, 6, 10].map(endedOn)))
