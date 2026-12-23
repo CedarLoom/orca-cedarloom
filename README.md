@@ -39,7 +39,7 @@ The CedarLoom panel in Orca's right sidebar fills in, and a bell with a number a
   - **Accounts**: each agent account's 5-hour and 7-day use against its usage line, with its reset time and the time of the reading; within 10 points of the line it shows in the warning color;
   - **Start order**: what starts next, from every source (a label or your queue, for example), each with the reason it still waits;
   - **Queued, not reached by the last poll**: issues in your queue the watcher has not looked at yet;
-  - **Recently finished**: the last ten tasks that finished in the last 30 days, newest first, each with its outcome, score, hours to merge and tokens (main sessions and subagents, without cache reads).
+  - **Recently finished**: the last ten tasks that finished in the last 30 days, newest first, each with its outcome, score if it has one, hours to merge and tokens (main sessions and subagents, without cache reads).
 
   A job row whose `worktree` matches a local Orca workspace focuses that workspace's first terminal; each other entry with an issue or pull request opens it on GitHub, under the same provider rule as the Inbox. A start opens its owner issue (a red default branch), issue (ready) or pull request (follow-up); a security alert's start opens nothing.
 - **Status bar**: the number of items in the Inbox, in the warning color while any are open or a read was partial. Click it (or run `CedarLoom: Show the inbox` from Orca's command palette) to switch the panel to the Inbox tab.
@@ -66,7 +66,7 @@ The plugin refreshes when Orca starts, when you open the panel, when you press R
 | The panel says | Do this |
 | --- | --- |
 | CedarLoom command line not found | Install it with `npm install --global @cedarloom/cli`, then press Refresh. Both tabs say this. |
-| Update CedarLoom | Update the command line with `cedarloom update`: it prints no [JSON contract](https://github.com/CedarLoom/cedarloom/blob/main/cli/README.md#json-contract) or an older one than the 7.0, or a later minor of 7, that the panel reads, so the panel reads nothing else. |
+| Update CedarLoom | Update the command line with `cedarloom update`: it prints no [JSON contract](https://github.com/CedarLoom/cedarloom/blob/main/cli/README.md#json-contract) or one older than 7, the oldest the panel reads, so the panel reads nothing else. |
 | Update this panel | The command line prints a JSON contract of a newer major than the panel reads; press **Update**. |
 | Inbox may be short | `cedarloom todo` could not read every step. Run `cedarloom todo` in a terminal to see why. |
 | Watcher not running | Start it with `cedarloom start` in a terminal. |
@@ -76,7 +76,7 @@ The plugin refreshes when Orca starts, when you open the panel, when you press R
 
 All commands run `cedarloom` or `orca` directly in your home folder (never through a shell), stopped after 55 seconds (`orca`: 100) or 16 MiB of output on stdout. Two commands write: `cedarloom answer`, after you confirm a button click in the Inbox, and `orca plugin update` of this plugin, when you press **Update**.
 
-Before each refresh and each Work tab read, the panel runs `cedarloom capabilities --json` and reads on only when the JSON contract it prints is 7.0 or a later minor of 7. A test fails when the pinned `@cedarloom/cli` dev dependency prints another major, so a CLI release that moves the contract is met by a panel update.
+Before each refresh and each Work tab read, the panel runs `cedarloom capabilities --json` and reads on only when the major version of the JSON contract it prints is 7 to 10: the fields the panel reads are the same in each. A test fails when the pinned `@cedarloom/cli` dev dependency prints another major, so a CLI release that moves the contract is met by a panel update.
 
 On each refresh:
 

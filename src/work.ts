@@ -117,12 +117,14 @@ function start(item: unknown): WorkStart | null {
   return { class: text('class'), source: text('source'), repo: item['repo'], number, title: item['title'], priority: text('priority'), held }
 }
 
+const isScore = (value: unknown): value is number | null => value === null || typeof value === 'number'
+
 function task(item: unknown): WorkTask | null {
   if (!isObject(item) || !isText(item['repo']) || !isText(item['outcome'])) return null
   const { issue, pr, score, outcome } = item
   const started = timeOf(item['start'])
   const ended = timeOf(item['end'])
-  if (!isNumberOrNull(issue) || !isNumberOrNull(pr) || typeof score !== 'number' || started === null || ended === null) return null
+  if (!isNumberOrNull(issue) || !isNumberOrNull(pr) || !isScore(score) || started === null || ended === null) return null
   return { repo: item['repo'], issue, pr, outcome, score, ended, toMerge: outcome === 'merged' ? ended - started : null, tokens: taskTokens(item['tokens']) }
 }
 
@@ -303,7 +305,7 @@ async function readCapabilities(run: CedarloomRunner, signal: AbortSignal): Prom
   const data = json(result.output)
   if (!isObject(data)) return { failure: { command: 'capabilities', code: 'bad_output', exitStatus } }
   const contract = contractOf(data)
-  if (contract !== null && contract.major === CLI_CONTRACT.major && contract.minor >= CLI_CONTRACT.minor) return { github: githubOf(data) }
+  if (contract !== null && contract.major >= CLI_CONTRACT.oldest && contract.major <= CLI_CONTRACT.newest) return { github: githubOf(data) }
   return { failure: { command: 'capabilities', code: 'contract', exitStatus, contract: contract === null ? null : `${contract.major}.${contract.minor}` } }
 }
 

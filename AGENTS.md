@@ -9,7 +9,7 @@ The plugin is an Orca `worker-panel` plugin: `orca-plugin.json` is the manifest,
 - `npm run lint`: Oxlint with type-aware rules and the size limits in `.oxlintrc.json`, then Knip for unused files, exports and dependencies; needs the typings above.
 - `orca plugin validate .`: the manifest as Orca loads it.
 - `orca plugin check .`: renders the panel once per scenario in `src/panel.check.ts`.
-- `orca plugin test .`: the panel and worker tests (`src/*.test.ts(x)`). `src/contract.test.ts` fails when the pinned `@cedarloom/cli` dev dependency prints a JSON contract major other than `CLI_CONTRACT.major`, or when a fixture in `src/fixtures.ts` does not validate against that CLI's schema: Dependabot's bump of the pin is the signal to update the panel.
+- `orca plugin test .`: the panel and worker tests (`src/*.test.ts(x)`). `src/contract.test.ts` fails when the pinned `@cedarloom/cli` dev dependency prints a JSON contract major outside `CLI_CONTRACT`, or when a fixture in `src/fixtures.ts` does not validate against that CLI's schema: Dependabot's bump of the pin is the signal to update the panel.
 - `orca plugin dev load .`: loads this folder into Orca as a development plugin; Orca prints the `--approve <fingerprint>` command to confirm before it runs.
 
 CI runs these, actionlint, `reuse lint` and zizmor through the `plugin` job of `.github/workflows/ci.yml`, which calls `reusable-orca-plugin-checks.yml` of `CedarLoom/.github`; the Node.js and Orca CLI versions are pinned there. The gates and CodeQL of `ci.yml` call LandinHaus/workflows, as does Release; Scorecard is the other workflow.

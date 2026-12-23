@@ -43,6 +43,13 @@ export const QUEUE = `{
 
 // The parts of a task record the panel does not read, which the CLI prints on every row.
 const RECORD = {
+  title: null,
+  author: null,
+  authorGroup: null,
+  priority: null,
+  flow: null,
+  risk: null,
+  reverted: null,
   phases: { queued: null, claimed: null, build: null, push: null, ci: [], review: [], fix: [], owner: [], merge: null },
   counts: { ciRed: 0, ciGreen: 0, findings: { blocking: 0, important: 0, minor: 0 }, followUps: 0, conflicts: 0, questions: 0 },
   jobs: [],
@@ -79,7 +86,7 @@ export const USAGE = JSON.stringify({
 })
 
 // Shaped from `cedarloom capabilities --json`, shortened to the fields the worker reads.
-export const CAPABILITIES = JSON.stringify({ active: true, version: '0.59.0', contract: { major: 7, minor: 0 }, skills: ['workflow'], features: {}, githubHost: 'github.com', providers: { repository: 'github', issues: 'github' } })
+export const CAPABILITIES = JSON.stringify({ active: true, version: '0.62.0', contract: { major: 9, minor: 0 }, skills: ['workflow'], features: {}, githubHost: 'github.com', providers: { repository: 'github', issues: 'github' } })
 
 // Steps whose question has lettered options.
 export const OPTIONED_TODO = JSON.stringify({
