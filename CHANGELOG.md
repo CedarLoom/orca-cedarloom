@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.13.1](https://github.com/CedarLoom/orca-cedarloom/compare/v0.13.0...v0.13.1) (2026-12-23)
+
+
+### Bug fixes
+
+* require the question id, open a step's page and test on the CLI's output ([#142](https://github.com/CedarLoom/orca-cedarloom/issues/142)) ([4cad5e9](https://github.com/CedarLoom/orca-cedarloom/commit/4cad5e9448d1c5a18694678bcec7ac838b86bbf7))
+* the panel reads the JSON contracts 7 to 10, and a task without a score keeps the finished list ([#148](https://github.com/CedarLoom/orca-cedarloom/issues/148)) ([0b5b326](https://github.com/CedarLoom/orca-cedarloom/commit/0b5b3269c20f8d7f0a73d871b96c1ef051c762f8))
+
+
+### Documentation
+
+* the plugin listing shows the current Work tab ([#144](https://github.com/CedarLoom/orca-cedarloom/issues/144)) ([82a16d0](https://github.com/CedarLoom/orca-cedarloom/commit/82a16d0b7bca9d8d4b1f0c995a7a08ccd3ca0383))
+
 ## [0.13.0](https://github.com/CedarLoom/orca-cedarloom/compare/v0.12.0...v0.13.0) (2026-12-21)
 
 
