@@ -8,7 +8,7 @@
 - `orca plugin validate .`, `orca plugin check .` and `orca plugin test .`: the manifest, the panel scenarios in `src/panel.check.ts` and the tests.
 - `orca plugin dev load .`: loads this folder into Orca. It prints an `--approve <fingerprint>` command to confirm before the plugin runs.
 
-Before you push, run all but the last. CI runs the same.
+Before you push, run all but the last. CI runs the same, `reuse lint` and the shared gates (`ci.yml`).
 
 ## Code
 
@@ -27,7 +27,7 @@ Before you push, run all but the last. CI runs the same.
 - Do not add tests by default. Add one only when a silent failure would be costly, nothing else catches it, it fails with the change reverted, its expected values are hardcoded, and it runs at the layer that owns the behavior ([Testing](https://github.com/LandinHaus/handbook/blob/main/docs/testing.md#when-to-add-a-test)).
 - Never test copy, CSS classes, constants, third-party libraries, private state, timing or call counts.
 - Check scenarios answer the panel's requests themselves (`requests`) with invented data, so `orca plugin check` never runs `cedarloom`.
-- When `src/contract.test.ts` fails on a bump of `@cedarloom/cli`, update the panel and `CLI_CONTRACT`, not the test.
+- When `src/contract.test.ts` fails on a bump of `@cedarloom/cli`, update the panel, `CLI_CONTRACT` and `src/fixtures.ts`, not the test.
 
 ## Releases
 
