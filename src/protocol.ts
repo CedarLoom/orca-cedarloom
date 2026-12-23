@@ -5,7 +5,7 @@ export type CommandFailure = 'cedarloom-missing' | 'timeout' | 'too_large' | 'fa
 
 /** The JSON contract of the `cedarloom` command the worker's parsers read (cli/README.md#json-contract in CedarLoom/cedarloom):
  *  a command whose `capabilities --json` prints a major from `oldest` to `newest` fits, as the fields the parsers read are the same in
- *  each. The one place the versions are written: src/contract.test.ts fails when the pinned @cedarloom/cli prints another major. */
+ *  each. The one place the versions are written: src/contract.test.ts fails when the pinned @cedarloom/cli prints a major outside them. */
 export const CLI_CONTRACT = { oldest: 7, newest: 10 } as const
 
 /** Why a `cedarloom` read failed: a command failure, `bad_output` for JSON of another shape, or `contract` when the JSON contract

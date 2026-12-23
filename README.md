@@ -76,7 +76,7 @@ The plugin refreshes when Orca starts, when you open the panel, when you press R
 
 All commands run `cedarloom` or `orca` directly in your home folder (never through a shell), stopped after 55 seconds (`orca`: 100) or 16 MiB of output on stdout. Two commands write: `cedarloom answer`, after you confirm a button click in the Inbox, and `orca plugin update` of this plugin, when you press **Update**.
 
-Before each refresh and each Work tab read, the panel runs `cedarloom capabilities --json` and reads on only when the major version of the JSON contract it prints is 7 to 10: the fields the panel reads are the same in each. A test fails when the pinned `@cedarloom/cli` dev dependency prints another major, so a CLI release that moves the contract is met by a panel update.
+Before each refresh and each Work tab read, the panel runs `cedarloom capabilities --json` and reads on only when the major version of the JSON contract it prints is 7 to 10: the fields the panel reads are the same in each. A test fails when the pinned `@cedarloom/cli` dev dependency prints a major outside that range, so a CLI release that moves the contract past it is met by a panel update.
 
 On each refresh:
 
