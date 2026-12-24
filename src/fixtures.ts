@@ -14,7 +14,7 @@ export const TODO = JSON.stringify({
 // Shaped from `cedarloom overview --json` (with branch and worktree), names, numbers, titles and ids replaced with invented ones.
 export const OVERVIEW = `{
   "since": "2026-06-01T11:59:00Z",
-  "health": { "running": true, "pid": 4120, "polled": "2026-06-01T11:58:10.000Z", "ended": null, "sessionProvider": "plain", "maxWorkers": "auto", "log": "watcher.log" },
+  "health": { "running": true, "pid": 4120, "polled": "2026-06-01T11:58:10.000Z", "began": "2026-06-01T08:00:00.000Z", "ended": null, "sessionProvider": "plain", "maxWorkers": "auto", "log": "watcher.log" },
   "inProgress": [
     { "kind": "coordinator", "repo": "example-org/lantern", "numbers": [12, 15], "titles": ["Cache parsed manifests", "Add a dark theme"], "sessionProvider": "plain", "branch": "feat/12-cache", "worktree": "/work/plain/lantern-12", "started": "2026-06-01T11:00:00.000Z", "status": "running", "job": "0b7c2f6e-1111-4c4c-9a9a-000000000001", "metrics": { "tokens": { "used": 152400, "cap": 2000000 } } },
     { "kind": "follow-up", "repo": "example-org/harbor", "numbers": [40], "titles": [""], "sessionProvider": "orca", "branch": "fix/40-upload", "worktree": "/work/orca/harbor-40/", "started": "2026-06-01T11:30:00.000Z", "status": "needs-you", "job": "0b7c2f6e-1111-4c4c-9a9a-000000000002", "metrics": {} }
@@ -22,7 +22,7 @@ export const OVERVIEW = `{
   "pullRequests": [
     { "repo": "example-org/harbor", "number": 40, "title": "Fix the flaky upload test", "url": "https://github.com/example-org/harbor/pull/40", "checks": "pending", "mergeState": "unstable", "watcher": "skip: its follow-up worker runs", "followUps": 1, "needsOwner": null, "botChecks": [], "review": null, "capped": false }
   ],
-  "limits": [],
+  "limits": [{ "name": "host", "workers": 2, "maxOpenPullRequests": 10, "open": 1, "starting": 0, "room": { "limit": 6, "limitedBy": "memory", "reason": "memory: 12 GiB available", "other": null } }],
   "actions": null,
   "ready": [],
   "merged": [],
@@ -54,6 +54,7 @@ const RECORD = {
   counts: { ciRed: 0, ciGreen: 0, findings: { blocking: 0, important: 0, minor: 0 }, followUps: 0, conflicts: 0, questions: 0 },
   jobs: [],
   shares: { time: {}, tokens: null },
+  cost_usd: null,
   waits: { queue: 0, owner: 0, ci: 0, limit: 0 }
 }
 
@@ -86,7 +87,7 @@ export const USAGE = JSON.stringify({
 })
 
 // Shaped from `cedarloom capabilities --json`, shortened to the fields the worker reads.
-export const CAPABILITIES = JSON.stringify({ active: true, version: '0.62.0', contract: { major: 9, minor: 0 }, skills: ['workflow'], features: {}, githubHost: 'github.com', providers: { repository: 'github', issues: 'github' } })
+export const CAPABILITIES = JSON.stringify({ active: true, version: '0.64.0', contract: { major: 11, minor: 0 }, skills: ['workflow'], features: {}, githubHost: 'github.com', providers: { repository: 'github', issues: 'github' } })
 
 // Steps whose question has lettered options.
 export const OPTIONED_TODO = JSON.stringify({
