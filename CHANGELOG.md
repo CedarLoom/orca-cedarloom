@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.13.2](https://github.com/CedarLoom/orca-cedarloom/compare/v0.13.1...v0.13.2) (2026-12-24)
+
+
+### Bug fixes
+
+* the panel reads the JSON contract 11 ([#151](https://github.com/CedarLoom/orca-cedarloom/issues/151)) ([5d3db07](https://github.com/CedarLoom/orca-cedarloom/commit/5d3db077c6486455cc771db37b46bcfdff3eaded))
+
+
+### Documentation
+
+* a leaner AGENTS.md ([#149](https://github.com/CedarLoom/orca-cedarloom/issues/149)) ([3b94322](https://github.com/CedarLoom/orca-cedarloom/commit/3b9432204b27bd1cca08a792420ceaa678b0f867))
+
 ## [0.13.1](https://github.com/CedarLoom/orca-cedarloom/compare/v0.13.0...v0.13.1) (2026-12-23)
 
 
