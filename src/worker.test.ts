@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { assert, hostError, mockHost, mountWorker, test } from 'orca/testing'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { runOrca, type CedarloomRunner, type CommandResult } from './cedarloom-runner'
-import { CAPABILITIES, OPTIONED_TODO, OVERVIEW, QUEUE, RUNS, TASKS, TODO, USAGE } from './fixtures'
+import { CAPABILITIES, contract11, contract12, OPTIONED_TODO, OVERVIEW, QUEUE, RUNS, TASKS, TODO, USAGE } from './fixtures'
 import { createUpdater, type UpdateDeps } from './update'
 import { start, type WorkerDeps } from './worker'
 import { parseAnswerInput } from './work'
@@ -168,9 +168,9 @@ void test('the status bar command selects the Inbox tab', async () => {
   await worker.deactivate()
 })
 
-void test('a CLI of contract 7 to 11 fits, and the reads run', async () => {
+void test('a CLI of contract 7 to 12 fits, and the reads run', async () => {
   await Promise.all(
-    [{ major: 7, minor: 0 }, { major: 8, minor: 1 }, { major: 9, minor: 0 }, { major: 10, minor: 0 }, { major: 11, minor: 0 }].map(async (contract) => {
+    [{ major: 7, minor: 0 }, { major: 8, minor: 1 }, { major: 9, minor: 0 }, { major: 10, minor: 0 }, { major: 11, minor: 0 }, { major: 12, minor: 0 }].map(async (contract) => {
       const { worker } = await mountWith({ capabilities: ok(JSON.stringify({ version: '0.50.0', contract })), todo: ok(TODO), overview: ok(OVERVIEW) })
       const snapshot = await worker.request('cedarloom.refresh')
       await worker.deactivate()
@@ -179,9 +179,24 @@ void test('a CLI of contract 7 to 11 fits, and the reads run', async () => {
   )
 })
 
+void test('answers in the form of contract 11 and of contract 12 give both tabs the same rows', async () => {
+  const [eleven, twelve] = await Promise.all(
+    [contract11(), contract12()].map(async (form) => {
+      const { worker } = await mountWith({ capabilities: ok(form.capabilities), todo: ok(TODO), overview: ok(form.overview), queue: ok(QUEUE), tasks: ok(TASKS), run: ok(form.runs), usage: ok(USAGE) })
+      const { jobs } = await worker.request('cedarloom.refresh')
+      const work = await worker.request('cedarloom.work', { usage: true })
+      await worker.deactivate()
+      return { jobs, work }
+    })
+  )
+  assert.equal(twelve?.work.failure, null)
+  assert.deepEqual(Array.isArray(twelve.work.runs) && twelve.work.runs.map((r) => r.runId), ['run-12', 'run-18', 'run-3'])
+  assert.deepEqual(twelve, eleven)
+})
+
 void test('a CLI with another contract major or no contract gets the contract failure, and no read runs', async () => {
   const cases: [CommandResult, string | null][] = [
-    [ok(JSON.stringify({ version: '2.0.0', contract: { major: 12, minor: 0 } })), '12.0'],
+    [ok(JSON.stringify({ version: '2.0.0', contract: { major: 13, minor: 0 } })), '13.0'],
     [ok(JSON.stringify({ version: '0.58.0', contract: { major: 6, minor: 0 } })), '6.0'],
     [ok(JSON.stringify({ version: '0.54.0', contract: { major: 3, minor: 2 } })), '3.2'],
     [ok(JSON.stringify({ version: '0.40.0', contract: { major: 0, minor: 9 } })), '0.9'],

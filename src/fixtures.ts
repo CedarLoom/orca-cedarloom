@@ -3,6 +3,7 @@
 
 // Shaped from `cedarloom todo --json` (with owner-issue steps), names and numbers replaced with invented ones.
 export const TODO = JSON.stringify({
+  reads: [],
   steps: [
     { kind: 'plugin-update', target: '', reason: 'cedarloom 0.37.0 is installed, 0.38.0 is released', command: ['cedarloom', 'update'] },
     { kind: 'merge', target: 'example-org/harbor#7', reason: 'green and clean, merge is off', command: ['cedarloom', 'merge'] },
@@ -14,7 +15,7 @@ export const TODO = JSON.stringify({
 // Shaped from `cedarloom overview --json` (with branch and worktree), names, numbers, titles and ids replaced with invented ones.
 export const OVERVIEW = `{
   "since": "2026-06-01T11:59:00Z",
-  "health": { "running": true, "pid": 4120, "polled": "2026-06-01T11:58:10.000Z", "began": "2026-06-01T08:00:00.000Z", "ended": null, "sessionProvider": "plain", "maxWorkers": "auto", "log": "watcher.log" },
+  "health": { "running": true, "pid": 4120, "polled": "2026-06-01T11:58:10.000Z", "began": "2026-06-01T08:00:00.000Z", "beat": "2026-06-01T11:59:50.000Z", "ended": null, "sessionProvider": "plain", "maxWorkers": "auto", "log": "watcher.log" },
   "inProgress": [
     { "kind": "coordinator", "repo": "example-org/lantern", "numbers": [12, 15], "titles": ["Cache parsed manifests", "Add a dark theme"], "sessionProvider": "plain", "branch": "feat/12-cache", "worktree": "/work/plain/lantern-12", "started": "2026-06-01T11:00:00.000Z", "status": "running", "job": "0b7c2f6e-1111-4c4c-9a9a-000000000001", "metrics": { "tokens": { "used": 152400, "cap": 2000000 } } },
     { "kind": "follow-up", "repo": "example-org/harbor", "numbers": [40], "titles": [""], "sessionProvider": "orca", "branch": "fix/40-upload", "worktree": "/work/orca/harbor-40/", "started": "2026-06-01T11:30:00.000Z", "status": "needs-you", "job": "0b7c2f6e-1111-4c4c-9a9a-000000000002", "metrics": {} }
@@ -30,7 +31,8 @@ export const OVERVIEW = `{
     { "at": "example-org/lantern#18", "time": "2026-06-01T10:00:00.000Z", "reason": "not picked: it waits for the next batch (readyIssues.batch 2), behind example-org/lantern#15" },
     { "at": "example-org/compass ready issues", "time": "2026-06-01T09:00:00.000Z", "reason": "held: paused" }
   ],
-  "next": []
+  "next": [],
+  "reads": [{ "repo": "example-org/harbor", "at": "2026-06-01T11:58:10.000Z" }]
 }`
 
 export const QUEUE = `{
@@ -75,6 +77,19 @@ export const RUNS = JSON.stringify({
   unreadable: [{ runId: 'run-9', error: 'the journal holds a torn line' }]
 })
 
+// What contract 12 changes in the documents the panel reads: other names of the risk levels, and no `schedule` on a job.
+const contractForm = (major: number, risks: readonly string[], job: object) => {
+  const overview: { inProgress: object[] } = JSON.parse(OVERVIEW)
+  const runs: { runs: object[] } = JSON.parse(RUNS)
+  return {
+    capabilities: JSON.stringify({ ...JSON.parse(CAPABILITIES), contract: { major, minor: 0 } }),
+    overview: JSON.stringify({ ...overview, inProgress: overview.inProgress.map((j) => Object.assign(j, job)) }),
+    runs: JSON.stringify({ ...runs, runs: runs.runs.map((r, i) => Object.assign(r, { risk: risks[i] })) })
+  }
+}
+export const contract11 = () => contractForm(11, ['routine', 'elevated', 'critical'], { schedule: 'analyze' })
+export const contract12 = () => contractForm(12, ['low', 'medium', 'high'], {})
+
 // Shaped from `cedarloom usage --json`.
 export const USAGE = JSON.stringify({
   agents: [
@@ -91,6 +106,7 @@ export const CAPABILITIES = JSON.stringify({ active: true, version: '0.64.0', co
 
 // Steps whose question has lettered options.
 export const OPTIONED_TODO = JSON.stringify({
+  reads: [],
   steps: [
     {
       kind: 'owner-issue',
