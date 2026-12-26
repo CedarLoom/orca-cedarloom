@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.3](https://github.com/CedarLoom/orca-cedarloom/compare/v0.13.2...v0.13.3) (2026-12-25)
+
+
+### Bug fixes
+
+* the panel reads the JSON contract 12 ([#153](https://github.com/CedarLoom/orca-cedarloom/issues/153)) ([974e8e5](https://github.com/CedarLoom/orca-cedarloom/commit/974e8e572ac01729c1427d6131ab6669ab5f1671))
+
 ## [0.13.2](https://github.com/CedarLoom/orca-cedarloom/compare/v0.13.1...v0.13.2) (2026-12-24)
 
 
