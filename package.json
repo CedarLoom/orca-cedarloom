@@ -8,7 +8,7 @@
   },
   "devDependencies": {
     "@cedarloom/cli": "0.67.0",
-    "@landinhaus/workflows": "github:LandinHaus/workflows#v0.15.0",
+    "@landinhaus/workflows": "github:LandinHaus/workflows#v0.20.1",
     "@types/node": "26.6.12",
     "ajv": "8.20.0",
     "knip": "6.58.0",
