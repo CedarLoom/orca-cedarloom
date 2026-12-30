@@ -1,0 +1,47 @@
+name: Newest CedarLoom
+
+# Fails when the newest published @cedarloom/cli prints a JSON contract major above CLI_CONTRACT.newest (src/protocol.ts): until
+# the panel is tested with it, the panel cannot read it in full. src/contract.test.ts checks the pinned version only, which
+# Dependabot moves once a week. Not a job of ci.yml: a pull request must not turn red over a release of CedarLoom.
+on:
+  schedule:
+    - cron: '47 6 * * *' # daily 06:47
+      timezone: Europe/Berlin
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  contract:
+    if: github.repository == 'CedarLoom/orca-cedarloom'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.0
+          package-manager-cache: false
+      - name: Compare the contract majors
+        run: |
+          npm pack @cedarloom/cli@latest --ignore-scripts --silent --pack-destination "$RUNNER_TEMP"
+          printed=$(tar -xzOf "$RUNNER_TEMP"/cedarloom-cli-*.tgz package/contract/contract.json | jq .major)
+          tested=$(node --input-type=module -e 'const { CLI_CONTRACT } = await import(process.cwd() + "/src/protocol.ts"); console.log(CLI_CONTRACT.newest)')
+          echo "The newest CedarLoom prints contract $printed; the panel is tested up to $tested."
+          [ "$printed" -le "$tested" ] || { echo "::error::Compare the schemas in cli/contract of CedarLoom/cedarloom with what the panel reads, then raise CLI_CONTRACT in src/protocol.ts."; exit 1; }
+
+  failure-issue:
+    needs: contract
+    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    permissions: { issues: write }
+    uses: LandinHaus/workflows/.github/workflows/failure-issue.yml@c4277a6ce2d13319b05d26ec2d33722020e416d9 # v0.20.1
+    with:
+      failed: ${{ needs.contract.result == 'failure' }}
