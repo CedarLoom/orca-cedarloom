@@ -5,11 +5,11 @@ export type CommandFailure = 'cedarloom-missing' | 'timeout' | 'too_large' | 'fa
 
 /** The JSON contract of the `cedarloom` command the worker's parsers read (cli/README.md#json-contract in CedarLoom/cedarloom):
  *  a command whose `capabilities --json` prints a major from `oldest` to `newest` fits, as the fields the parsers read are the same in
- *  each. The one place the versions are written: src/contract.test.ts fails when the pinned @cedarloom/cli prints another major. */
+ *  each. An older one is not read; a newer one is, with a warning and without answers (`Snapshot.newerContract`). The one place the versions are written: src/contract.test.ts fails when the pinned @cedarloom/cli prints another major. */
 export const CLI_CONTRACT = { oldest: 7, newest: 14 } as const
 
 /** Why a `cedarloom` read failed: a command failure, `bad_output` for JSON of another shape, or `contract` when the JSON contract
- *  `cedarloom capabilities --json` prints does not fit `CLI_CONTRACT`; then `contract` holds it as `major.minor`, null for none.
+ *  `cedarloom capabilities --json` prints is older than `CLI_CONTRACT`; then `contract` holds it as `major.minor`, null for none.
  *  A failed `capabilities` carries the first safe line of what it printed as `message`. */
 export type WorkFailure = {
   command: 'capabilities' | 'todo' | 'overview' | 'queue' | 'tasks' | 'run list' | 'usage'
@@ -60,6 +60,8 @@ export type TodoStep = {
   /** The URL where the owner does the step by hand, null for none. */
   page: string | null
   question?: StepQuestion
+  /** Set when the step asks a question the panel offers no answer to: it could not read it, or the contract is newer. */
+  hiddenQuestion?: true
 }
 
 /** A job the local watcher runs (`cedarloom overview --json`, `inProgress`): its issues or pull
@@ -160,6 +162,8 @@ export type Snapshot = {
   todoPartial: boolean
   /** Active jobs from `cedarloom overview --json --since 1m`, or why reading them failed. */
   jobs: WorkJob[] | WorkFailure
+  /** The JSON contract as `major.minor` when it is newer than `CLI_CONTRACT`, else null: the rows may then be wrong or short. */
+  newerContract: string | null
   github: GitHubLinks
   update: PanelUpdate
 }
@@ -185,27 +189,27 @@ export type Work = {
 export const NO_GITHUB: GitHubLinks = { issues: false, pulls: false, host: 'github.com' }
 
 export function emptySnapshot(): Snapshot {
-  return { status: 'not-loaded', refreshedAt: null, todo: [], todoPartial: false, jobs: [], github: NO_GITHUB, update: NO_UPDATE }
+  return { status: 'not-loaded', refreshedAt: null, todo: [], todoPartial: false, jobs: [], newerContract: null, github: NO_GITHUB, update: NO_UPDATE }
 }
 
-/** The Inbox items in a snapshot and whether a failed or warned read may have left items out. */
+/** The Inbox items in a snapshot and whether a failed or warned read, or a newer contract, may have left items out. */
 export function inboxOf(snapshot: Snapshot): { steps: TodoStep[]; needsYou: WorkJob[]; count: number; partial: boolean } {
   const steps = Array.isArray(snapshot.todo) ? snapshot.todo : []
   const needsYou = Array.isArray(snapshot.jobs) ? snapshot.jobs.filter((j) => j.status === 'needs-you') : []
-  const partial = snapshot.todoPartial || !Array.isArray(snapshot.todo) || !Array.isArray(snapshot.jobs)
+  const partial = snapshot.newerContract !== null || snapshot.todoPartial || !Array.isArray(snapshot.todo) || !Array.isArray(snapshot.jobs)
   return { steps, needsYou, count: steps.length + needsYou.length, partial }
 }
 
 declare module 'orca' {
   interface PluginRequests {
-    /** Runs `cedarloom capabilities --json`, then, when its contract fits, `cedarloom overview --json --since 1m`, `cedarloom queue --json`,
+    /** Runs `cedarloom capabilities --json`, then, unless its contract is too old, `cedarloom overview --json --since 1m`, `cedarloom queue --json`,
      *  `cedarloom tasks --json --since 30d`, `cedarloom run list --json` and, unless `usage` is false, `cedarloom usage --json` for the Work tab. */
     'cedarloom.work': { input: { usage: boolean }; output: Work }
     /** Runs `orca plugin update <this plugin's key> --json`. */
     'cedarloom.update': { output: UpdateOutcome }
     /** The last snapshot, without running cedarloom. */
     'cedarloom.snapshot': { output: Snapshot }
-    /** Runs `cedarloom capabilities --json`, then, when its contract fits, `cedarloom todo --json` and `cedarloom overview --json --since 1m` (or joins the refresh already running). */
+    /** Runs `cedarloom capabilities --json`, then, unless its contract is too old, `cedarloom todo --json` and `cedarloom overview --json --since 1m` (or joins the refresh already running). */
     'cedarloom.refresh': { output: Snapshot }
     /** Focuses the first terminal of an Orca workspace matched to a running job. */
     'cedarloom.focusTerminal': { input: { workspaceId: string }; output: { focused: boolean } }

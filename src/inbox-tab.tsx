@@ -198,6 +198,7 @@ function TodoItem(props: { step: TodoStep; github: GitHubLinks }) {
       <Row gap="xs" wrap>
         <Badge tone={step.kind === 'merge' ? 'success' : 'warning'}>{step.kind}</Badge>
         {notesOf(step, pageText).map((note) => <Text muted size="xs">{note}</Text>)}
+        {step.hiddenQuestion === true || step.question !== undefined ? <Text tone="warning" size="xs">This panel cannot offer its answers. Answer it on its page.</Text> : null}
       </Row>
     </ListItem>
   )

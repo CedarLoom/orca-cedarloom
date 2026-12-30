@@ -24,8 +24,8 @@ import { errorCode } from './host-errors'
 import { InboxTab, reconcileInboxAnswerState, resetInboxAnswerState } from './inbox-tab'
 import { emptySnapshot, inboxOf, type Snapshot } from './protocol'
 import { checkForUpdates, showUsage } from './settings'
-import { panelUpdate, ReleaseNotice, resetUpdateState } from './update-control'
-import { isNewerContract, isWorkLoading, loadWork, resetWorkState, WorkTab } from './work-tab'
+import { panelUpdate, ReleaseNotice, resetUpdateState, UpdateControl } from './update-control'
+import { isWorkLoading, loadWork, READS, resetWorkState, WorkTab } from './work-tab'
 
 const snapshot = atom<Snapshot>(emptySnapshot())
 const refreshing = atom(false)
@@ -147,9 +147,16 @@ function Settings() {
   )
 }
 
-/** The contract callout already holds the Update button, so the release notice stays out of its way. */
-function needsNewerPanel(state: Snapshot): boolean {
-  return !Array.isArray(state.todo) && state.todo.code === 'contract' && isNewerContract(state.todo.contract ?? null)
+/** Over both tabs: the command line prints a newer JSON contract than those this panel was tested with. */
+function NewerNotice(props: { contract: string }) {
+  return (
+    <Callout tone="warning" title="CedarLoom is newer than this panel was tested with">
+      <Stack gap="xs">
+        <Text size="xs">{`The command line prints JSON contract ${props.contract}, and this panel was tested with ${READS}. Rows may be missing or wrong, and questions have no answer buttons here. Update the panel once a release reads it.`}</Text>
+        <UpdateControl />
+      </Stack>
+    </Callout>
+  )
 }
 
 export default function Panel() {
@@ -159,9 +166,11 @@ export default function Panel() {
     <Stack gap="md">
       <Header state={state} />
       {error === null ? null : <Callout tone="danger" title="Refresh failed">{`Error code: ${error}`}</Callout>}
+      {state.newerContract === null ? null : <NewerNotice contract={state.newerContract} />}
       <Body state={state} />
       {state.status === 'not-loaded' ? null : <Settings />}
-      {needsNewerPanel(state) ? null : <ReleaseNotice />}
+      {/* The newer notice holds the Update button already. */}
+      {state.newerContract === null ? <ReleaseNotice /> : null}
     </Stack>
   )
 }

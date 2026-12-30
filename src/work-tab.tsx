@@ -6,7 +6,6 @@ import { gitHubOpener, parseRepoRef, type LinkKind } from './github-links'
 import { errorCode } from './host-errors'
 import { CLI_CONTRACT, type GitHubLinks, type TokenUse, type UsageWindow, type Work, type WorkAccount, type WorkFailure, type WorkHold, type WorkJob, type WorkRun, type WorkStart, type WorkTask } from './protocol'
 import { showUsage } from './settings'
-import { UpdateControl } from './update-control'
 
 type WorkView = { loading: boolean; work: Work | null; error: string | null }
 
@@ -34,25 +33,11 @@ export async function loadWork(): Promise<void> {
   if (!usage && read(showUsage)) await loadWork()
 }
 
-const READS = `${CLI_CONTRACT.oldest} to ${CLI_CONTRACT.newest}`
+export const READS = `${CLI_CONTRACT.oldest} to ${CLI_CONTRACT.newest}`
 
-export function isNewerContract(contract: string | null): boolean {
-  return contract !== null && Number(contract.split('.')[0]) > CLI_CONTRACT.newest
-}
-
-/** The JSON contract the CLI prints (null: none) does not fit those this panel reads. */
+/** The JSON contract the CLI prints (null: none) is older than those this panel reads. */
 function ContractFailure(props: { contract: string | null }) {
   const { contract } = props
-  if (isNewerContract(contract)) {
-    return (
-      <Callout tone="warning" title="Update this panel">
-        <Stack gap="xs">
-          <Text size="xs">{`The CedarLoom command line prints JSON contract ${contract}, newer than the contracts ${READS} this panel reads. Update the CedarLoom Orca plugin, then press Refresh.`}</Text>
-          <UpdateControl />
-        </Stack>
-      </Callout>
-    )
-  }
   return (
     <Callout tone="warning" title="Update CedarLoom">
       {`This panel reads the JSON contracts ${READS} of the CedarLoom command line, which prints ${contract === null ? 'no contract' : `contract ${contract}`}. Update it with cedarloom update, then press Refresh.`}
@@ -118,7 +103,7 @@ export function JobItem(props: { job: WorkJob; github: GitHubLinks }) {
   return (
     <ListItem title={job.titles.filter((t) => t !== '').join('; ') || refText} description={`${job.kind}, ${refText}`} {...jobActionProps(job, github)}>
       <Row gap="xs" wrap>
-        {job.status === 'needs-you' ? <Badge tone="warning">needs-you</Badge> : null}
+        {job.status === 'running' ? null : <Badge tone={job.status === 'needs-you' ? 'warning' : 'neutral'}>{job.status}</Badge>}
         {job.sessionProvider === '' ? null : <Badge tone="neutral">{job.sessionProvider}</Badge>}
         {job.started === null ? null : <Text muted size="xs">Started <RelativeTime at={job.started} /></Text>}
         {job.tokens === null || !read(showUsage) ? null : <Text muted size="xs">{tokenLine(job.tokens)}</Text>}

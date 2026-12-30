@@ -80,6 +80,21 @@ void test('a partial empty inbox warns without showing the all-clear EmptyState'
   await view.unmount()
 })
 
+void test('a newer contract warns over the rows, with no answer button and no all-clear', async () => {
+  const asked = { kind: 'owner-issue', target: 'example-org/compass#9', reason: 'Choose cache path', command: null, page: null, hiddenQuestion: true as const }
+  const view = await mountWith(state({ newerContract: '15.0', todo: [asked] }))
+  const [notice, ...others] = view.findAll({ type: 'Callout' })
+  assert.deepEqual([notice?.props['tone'], others.length], ['warning', 0])
+  assert.match(notice?.text ?? '', /15\.0/)
+  assert.deepEqual(view.findAll({ type: 'Button' }).map((b) => b.text), ['Update'])
+  await view.press({ type: 'ListItem', label: 'Choose cache path' })
+  assert.deepEqual(view.host.callsOf('shell.openExternal'), [{ url: 'https://github.com/example-org/compass/issues/9' }])
+  await view.unmount()
+  const empty = await mountWith(state({ newerContract: '15.0' }))
+  assert.equal(empty.find({ type: 'EmptyState' }), null)
+  await empty.unmount()
+})
+
 void test('a legacy stored tab falls back to the Inbox tab', async () => {
   const view = await mountWith(fixtureSnapshot(NOW), 'runs')
   assert.equal(view.valueOf({ type: 'Tabs' }), 'inbox')
