@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.14.0](https://github.com/CedarLoom/orca-cedarloom/compare/v0.13.3...v0.14.0) (2026-12-30)
+
+
+### Features
+
+* with a newer CedarLoom the panel shows its data with a warning and without answer buttons ([#160](https://github.com/CedarLoom/orca-cedarloom/issues/160)) ([2b9b943](https://github.com/CedarLoom/orca-cedarloom/commit/2b9b943aaba422b35e6623b4676bede992b5f1d4))
+
+
+### Bug fixes
+
+* the panel reads the JSON contracts 13 and 14 ([#159](https://github.com/CedarLoom/orca-cedarloom/issues/159)) ([719d425](https://github.com/CedarLoom/orca-cedarloom/commit/719d425b02afa2fce7fa63bb0ad459da9197177a))
+
 ## [0.13.3](https://github.com/CedarLoom/orca-cedarloom/compare/v0.13.2...v0.13.3) (2026-12-25)
 
 
