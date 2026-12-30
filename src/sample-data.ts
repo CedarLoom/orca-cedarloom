@@ -39,6 +39,7 @@ export function fixtureSnapshot(now: number): Snapshot {
     ],
     todoPartial: false,
     jobs: fixtureJobs(now),
+    newerContract: null,
     github: GITHUB,
     update: INSTALLED
   }
@@ -51,6 +52,7 @@ export function emptyOkSnapshot(now: number): Snapshot {
     todo: [],
     todoPartial: false,
     jobs: [],
+    newerContract: null,
     github: GITHUB,
     update: INSTALLED
   }
@@ -63,6 +65,7 @@ export function missingSnapshot(): Snapshot {
     todo: { command: 'capabilities', code: 'cedarloom-missing', exitStatus: null },
     todoPartial: false,
     jobs: { command: 'capabilities', code: 'cedarloom-missing', exitStatus: null },
+    newerContract: null,
     github: NO_GITHUB,
     update: NO_UPDATE
   }

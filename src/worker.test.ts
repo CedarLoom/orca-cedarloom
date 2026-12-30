@@ -194,9 +194,30 @@ void test('answers in the form of contract 11 and of contract 12 give both tabs 
   assert.deepEqual(twelve, eleven)
 })
 
-void test('a CLI with another contract major or no contract gets the contract failure, and no read runs', async () => {
+void test('a CLI with a newer contract shows its rows, offers no answer and marks the count as possibly short', async () => {
+  const capabilities = ok(JSON.stringify({ version: '2.0.0', contract: { major: 15, minor: 0 } }))
+  const { worker } = await mountWith({ capabilities, todo: ok(OPTIONED_TODO), overview: ok(OVERVIEW), queue: ok(QUEUE), tasks: ok(TASKS) })
+  const snapshot = await worker.request('cedarloom.refresh')
+  const work = await worker.request('cedarloom.work')
+  await worker.deactivate()
+  assert.deepEqual([snapshot.status, snapshot.newerContract, work.failure, work.starts.length], ['ok', '15.0', null, 2])
+  assert.deepEqual(snapshot.todo, [
+    { kind: 'owner-issue', target: 'example-org/compass#9', reason: 'Choose cache path', command: null, page: 'https://github.com/example-org/compass/issues/9', hiddenQuestion: true },
+    { kind: 'owner-issue', target: 'example-org/compass#10', reason: 'Pick format', command: null, page: 'https://github.com/example-org/compass/issues/10', hiddenQuestion: true }
+  ])
+  assert.deepEqual(lastStatusBar(worker), { id: 'inbox', text: '3?', tone: 'warning' })
+})
+
+void test('a job without a status fails the overview read instead of losing its place in the Inbox', async () => {
+  const noStatus = JSON.stringify({ health: { running: true }, inProgress: [{ kind: 'worker', repo: 'example-org/lantern', numbers: [1], titles: ['Work'], state: 'needs-you' }], held: [] })
+  const { worker } = await mountWith({ todo: ok(TODO), overview: ok(noStatus) })
+  const snapshot = await worker.request('cedarloom.refresh')
+  await worker.deactivate()
+  assert.deepEqual(snapshot.jobs, { command: 'overview', code: 'bad_output', exitStatus: 0 })
+})
+
+void test('a CLI with an older contract major or no contract gets the contract failure, and no read runs', async () => {
   const cases: [CommandResult, string | null][] = [
-    [ok(JSON.stringify({ version: '2.0.0', contract: { major: 15, minor: 0 } })), '15.0'],
     [ok(JSON.stringify({ version: '0.58.0', contract: { major: 6, minor: 0 } })), '6.0'],
     [ok(JSON.stringify({ version: '0.54.0', contract: { major: 3, minor: 2 } })), '3.2'],
     [ok(JSON.stringify({ version: '0.40.0', contract: { major: 0, minor: 9 } })), '0.9'],
@@ -502,7 +523,7 @@ void test('todo steps parse the question the CLI prints: its id, options and rec
   await worker.deactivate()
 })
 
-void test('a question without a safe id and lettered options degrades to a plain row without dropping other steps', async () => {
+void test('a question without a safe id and lettered options says that it has no answers here, without dropping other steps', async () => {
   const unsafeContent = JSON.stringify({
     steps: [
       {
@@ -525,11 +546,11 @@ void test('a question without a safe id and lettered options degrades to a plain
   const { worker: safeWorker } = await mountWith({ todo: ok(unsafeContent), overview: ok(OVERVIEW) })
   const safeSnap = await safeWorker.request('cedarloom.refresh')
   assert.deepEqual(safeSnap.todo, [
-    { kind: 'owner-issue', target: 'example-org/compass#9', reason: 'Choose cache path', command: null, page: null },
-    { kind: 'owner-issue', target: 'example-org/compass#10', reason: 'Choose', command: null, page: null },
-    { kind: 'owner-issue', target: 'example-org/compass#11', reason: 'Choose', command: null, page: null },
-    { kind: 'owner-issue', target: 'example-org/compass#12', reason: 'Choose', command: null, page: null },
-    { kind: 'owner-issue', target: 'example-org/compass#13', reason: 'Choose', command: null, page: null }
+    { kind: 'owner-issue', target: 'example-org/compass#9', reason: 'Choose cache path', command: null, page: null, hiddenQuestion: true },
+    { kind: 'owner-issue', target: 'example-org/compass#10', reason: 'Choose', command: null, page: null, hiddenQuestion: true },
+    { kind: 'owner-issue', target: 'example-org/compass#11', reason: 'Choose', command: null, page: null, hiddenQuestion: true },
+    { kind: 'owner-issue', target: 'example-org/compass#12', reason: 'Choose', command: null, page: null, hiddenQuestion: true },
+    { kind: 'owner-issue', target: 'example-org/compass#13', reason: 'Choose', command: null, page: null, hiddenQuestion: true }
   ])
   await safeWorker.deactivate()
 
@@ -542,7 +563,7 @@ void test('a question without a safe id and lettered options degrades to a plain
   const { worker: badWorker } = await mountWith({ todo: ok(badSchema), overview: ok(OVERVIEW) })
   const badSnap = await badWorker.request('cedarloom.refresh')
   assert.deepEqual(badSnap.todo, [
-    { kind: 'owner-issue', target: 'example-org/compass#9', reason: 'x', command: null, page: null },
+    { kind: 'owner-issue', target: 'example-org/compass#9', reason: 'x', command: null, page: null, hiddenQuestion: true },
     { kind: 'merge', target: 'example-org/harbor#12', reason: 'Ready to merge', command: null, page: null }
   ])
   await badWorker.deactivate()

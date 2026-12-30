@@ -1,6 +1,6 @@
 // Parses and validates the lettered question options (A to D) of a `cedarloom todo --json` step: its `question` object.
-// Wrong JSON types and unsafe untrusted content return null, so the step degrades safely to a plain
-// link row without breaking the Inbox.
+// Wrong JSON types and unsafe untrusted content return null, so the step degrades safely to a
+// link row that says it has no answer buttons, without breaking the Inbox.
 import type { AnswerLetter, QuestionOption, StepQuestion } from './protocol'
 
 const ANSWER_LETTERS: readonly AnswerLetter[] = ['A', 'B', 'C', 'D']

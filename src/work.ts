@@ -1,7 +1,7 @@
 // Reads the local watcher and inbox: `cedarloom todo --json` and `cedarloom overview --json --since 1m`
 // on each refresh, and `cedarloom overview --json --since 1m`, `cedarloom queue --json`,
 // `cedarloom tasks --json --since 30d`, `cedarloom run list --json` and `cedarloom usage --json` for the Work tab,
-// each only after `cedarloom capabilities --json` prints a JSON contract that fits CLI_CONTRACT. Also runs the one write command,
+// each only after `cedarloom capabilities --json` prints a JSON contract no older than CLI_CONTRACT. Also runs the one write command,
 // `cedarloom answer <owner/repo#n> <letter> --question <id>`, with a checked fixed argument array.
 // Fixed argument arrays run through runCedarloom (src/cedarloom-runner.ts), never through a shell.
 import { isAbsolute, resolve } from 'node:path'
@@ -53,14 +53,20 @@ function optionalCommand(value: unknown): string[] | null | undefined {
   return Array.isArray(value) && value.every(isText) ? value : undefined
 }
 
-function todoStep(item: unknown): TodoStep | null {
+/** The question of a step, or that it asks one the panel offers no answer to. `answerable` is false with a newer contract, whose
+ *  questions may mean something else. */
+function questionOf(item: Json, answerable: boolean): Pick<TodoStep, 'question' | 'hiddenQuestion'> {
+  if (item['question'] === undefined || item['question'] === null) return {}
+  const question = answerable ? parseStepQuestion(item) : null
+  return question === null ? { hiddenQuestion: true } : { question }
+}
+
+function todoStep(item: unknown, answerable: boolean): TodoStep | null {
   if (!isObject(item) || !isText(item['kind']) || item['kind'] === '' || !isText(item['target']) || !isText(item['reason'])) return null
   const command = optionalCommand(item['command'])
   const page = optionalText(item['page'])
   if (command === undefined || page === undefined) return null
-  const question = parseStepQuestion(item)
-  const step: TodoStep = { kind: item['kind'], target: item['target'], reason: item['reason'], command, page }
-  return question === null ? step : { ...step, question }
+  return { kind: item['kind'], target: item['target'], reason: item['reason'], command, page, ...questionOf(item, answerable) }
 }
 
 /** Optional string field: null when absent, null or empty; undefined when malformed. */
@@ -85,7 +91,7 @@ function tokenUse(metrics: unknown): TokenUse | null | undefined {
 }
 
 function job(item: unknown): ParsedJob | null {
-  if (!isObject(item) || !isText(item['repo'])) return null
+  if (!isObject(item) || !isText(item['repo']) || !isText(item['status'])) return null
   const { numbers, titles } = item
   if (!Array.isArray(numbers) || !numbers.every(isNumber) || !Array.isArray(titles) || !titles.every(isText)) return null
   const worktree = optionalText(item['worktree'])
@@ -97,7 +103,7 @@ function job(item: unknown): ParsedJob | null {
     numbers,
     titles,
     sessionProvider: textOr(item['sessionProvider'], ''),
-    status: textOr(item['status'], ''),
+    status: item['status'],
     started: timeOf(item['started']),
     tokens,
     worktree
@@ -205,9 +211,9 @@ function json(output: string): unknown {
   }
 }
 
-function parseTodo(output: string): TodoStep[] | null {
+function parseTodo(output: string, answerable: boolean): TodoStep[] | null {
   const data = json(output)
-  return isObject(data) ? listOf(data['steps'], todoStep) : null
+  return isObject(data) ? listOf(data['steps'], (item) => todoStep(item, answerable)) : null
 }
 
 type ParsedOverview = { watcherRunning: boolean; jobs: ParsedJob[]; held: WorkHold[] }
@@ -266,8 +272,8 @@ function failed(failure: WorkFailure): Work {
  *  repositories) failed, and still prints its JSON with that part empty: the rest is worth showing. */
 const readable = (result: CommandResult): boolean => result.failure === null || (result.failure === 'failed' && result.exitStatus === 1)
 
-function readTodo(result: CommandResult): { todo: TodoStep[] | WorkFailure; partial: boolean } {
-  const steps = readable(result) ? parseTodo(result.output) : null
+function readTodo(result: CommandResult, answerable: boolean): { todo: TodoStep[] | WorkFailure; partial: boolean } {
+  const steps = readable(result) ? parseTodo(result.output, answerable) : null
   if (steps !== null) return { todo: steps, partial: result.failure !== null }
   return { todo: { command: 'todo', code: result.failure ?? 'bad_output', exitStatus: result.exitStatus }, partial: false }
 }
@@ -298,34 +304,36 @@ function githubOf(data: Json): GitHubLinks {
   return { issues: providers['issues'] === 'github', pulls: providers['repository'] === 'github', host }
 }
 
-/** What `capabilities --json` says: why the CLI cannot be read (it failed to answer, or its JSON contract does not fit
- *  CLI_CONTRACT), else where it reads issues and pull requests. */
-async function readCapabilities(run: CedarloomRunner, signal: AbortSignal): Promise<{ failure: WorkFailure } | { github: GitHubLinks }> {
+/** What `capabilities --json` says: why the CLI cannot be read (it failed to answer, or its JSON contract is older
+ *  than CLI_CONTRACT), else where it reads issues and pull requests, and its contract when that is newer. */
+async function readCapabilities(run: CedarloomRunner, signal: AbortSignal): Promise<{ failure: WorkFailure } | { github: GitHubLinks; newerContract: string | null }> {
   const result = await run(CAPABILITIES_ARGS, signal)
   const { exitStatus } = result
   if (result.failure !== null) return { failure: { command: 'capabilities', code: result.failure, exitStatus, message: firstSafeLine(result.stderr) } }
   const data = json(result.output)
   if (!isObject(data)) return { failure: { command: 'capabilities', code: 'bad_output', exitStatus } }
   const contract = contractOf(data)
-  if (contract !== null && contract.major >= CLI_CONTRACT.oldest && contract.major <= CLI_CONTRACT.newest) return { github: githubOf(data) }
-  return { failure: { command: 'capabilities', code: 'contract', exitStatus, contract: contract === null ? null : `${contract.major}.${contract.minor}` } }
+  const version = contract === null ? null : `${contract.major}.${contract.minor}`
+  if (contract === null || contract.major < CLI_CONTRACT.oldest) return { failure: { command: 'capabilities', code: 'contract', exitStatus, contract: version } }
+  return { github: githubOf(data), newerContract: contract.major > CLI_CONTRACT.newest ? version : null }
 }
 
 export async function readSnapshot(run: CedarloomRunner, now: () => number, signal: AbortSignal, listWorkspaces: WorkspaceLister): Promise<Omit<Snapshot, 'update'>> {
   const capabilities = await readCapabilities(run, signal)
   if ('failure' in capabilities) {
     const { failure } = capabilities
-    return { status: 'cedarloom-failed', refreshedAt: now(), todo: failure, todoPartial: false, jobs: failure, github: NO_GITHUB }
+    return { status: 'cedarloom-failed', refreshedAt: now(), todo: failure, todoPartial: false, jobs: failure, newerContract: null, github: NO_GITHUB }
   }
+  const { github, newerContract } = capabilities
   const [todoRes, overviewRes] = await Promise.all([run(TODO_ARGS, signal), run(OVERVIEW_ARGS, signal)])
-  const { todo, partial } = readTodo(todoRes)
+  const { todo, partial } = readTodo(todoRes, newerContract === null)
   const overview = readable(overviewRes) ? parseOverview(overviewRes.output) : null
   const jobs: WorkJob[] | WorkFailure =
     overview === null
       ? { command: 'overview', code: overviewRes.failure ?? 'bad_output', exitStatus: overviewRes.exitStatus }
       : await attachWorkspaces(overview.jobs, listWorkspaces, signal)
   const status: Snapshot['status'] = !Array.isArray(todo) && !Array.isArray(jobs) ? 'cedarloom-failed' : 'ok'
-  return { status, refreshedAt: now(), todo, todoPartial: partial, jobs, github: capabilities.github }
+  return { status, refreshedAt: now(), todo, todoPartial: partial, jobs, newerContract, github }
 }
 
 export async function readWork(run: CedarloomRunner, signal: AbortSignal, listWorkspaces: WorkspaceLister, withUsage: boolean): Promise<Work> {

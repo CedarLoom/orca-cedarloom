@@ -31,7 +31,7 @@ Then:
 
 The CedarLoom panel in Orca's right sidebar fills in, and a bell with a number appears in the status bar at the bottom of Orca.
 
-- **Inbox tab**: every open step from `cedarloom todo --json` (`login`, `issue-login`, `plugin-update`, `host-plugin`, `watcher`, `merge`, `needs-human`, `owner`, `owner-issue` and any later kinds) and every active job from `cedarloom overview --json --since 1m` whose status is `needs-you`. A step whose question has lettered options (`A` to `D`) shows them as buttons; clicking one asks to confirm before the worker runs `cedarloom answer <owner/repo#n> <letter> --question <id>` and shows the result. A step's page opens when it is an `https` URL on the host below and a GitHub provider is named; any other page shows as text. A job row whose `worktree` matches a local Orca workspace focuses that workspace's first terminal (falling back to GitHub if the workspace has no terminal or focus fails); other items tied to a repository and number open on GitHub, on the host `githubHost` of `cedarloom capabilities --json` names. Issues open there only when `cedarloom capabilities --json` names `github` as its issue provider, pull requests only when it names `github` as its repository provider, and a job or hold, whose number may be either, only when it names both; an item on another provider opens nothing.
+- **Inbox tab**: every open step from `cedarloom todo --json` (`login`, `issue-login`, `plugin-update`, `host-plugin`, `watcher`, `merge`, `needs-human`, `owner`, `owner-issue` and any later kinds) and every active job from `cedarloom overview --json --since 1m` whose status is `needs-you`. A step whose question has lettered options (`A` to `D`) shows them as buttons; clicking one asks to confirm before the worker runs `cedarloom answer <owner/repo#n> <letter> --question <id>` and shows the result. A question whose options the panel cannot read says so instead. A step's page opens when it is an `https` URL on the host below and a GitHub provider is named; any other page shows as text. A job row whose `worktree` matches a local Orca workspace focuses that workspace's first terminal (falling back to GitHub if the workspace has no terminal or focus fails); other items tied to a repository and number open on GitHub, on the host `githubHost` of `cedarloom capabilities --json` names. Issues open there only when `cedarloom capabilities --json` names `github` as its issue provider, pull requests only when it names `github` as its repository provider, and a job or hold, whose number may be either, only when it names both; an item on another provider opens nothing.
 - **Work tab**, from the CedarLoom command line:
   - **Runs**: each open flow run with its issue, pull request, current step and what it waits for (an owner gate, a question or a hold, with its reason). Runs that wait for you come first, then held ones. A run row opens its pull request, else its issue; `cedarloom run list` names no worktree, so it focuses no terminal;
   - **In progress**: the watcher's jobs, each with its repository, issues or pull requests, session provider, status badge when waiting for you, start time and tokens used against its cap (`tokens 152k of 2000k`, `?` before a read);
@@ -51,7 +51,7 @@ Two switches under the tabs are kept in the plugin's own storage, both on until 
 
 ## Updating the panel
 
-A newer release shows a notice with an **Update** button; so does the **Update this panel** message when the command line prints a newer JSON contract. The button runs `orca plugin update <this plugin's key> --json` (`orca-ide` on Linux, where `orca` is the screen reader) and nothing else. Close and reopen the panel afterwards.
+A newer release shows a notice with an **Update** button; so does the warning that CedarLoom is newer than this panel was tested with. The button runs `orca plugin update <this plugin's key> --json` (`orca-ide` on Linux, where `orca` is the screen reader) and nothing else. Close and reopen the panel afterwards.
 
 When the new release asks for more access, Orca installs nothing. The panel then shows what Orca lists for it and the `orca plugin update <key> --approve <fingerprint>` command for you to run in a terminal. The plugin never passes `--approve`.
 
@@ -67,7 +67,7 @@ The plugin refreshes when Orca starts, when you open the panel, when you press R
 | --- | --- |
 | CedarLoom command line not found | Install it with `npm install --global @cedarloom/cli`, then press Refresh. Both tabs say this. |
 | Update CedarLoom | Update the command line with `cedarloom update`: it prints no [JSON contract](https://github.com/CedarLoom/cedarloom/blob/main/cli/README.md#json-contract) or one older than 7, the oldest the panel reads, so the panel reads nothing else. |
-| Update this panel | The command line prints a JSON contract of a newer major than the panel reads; press **Update**. |
+| CedarLoom is newer than this panel was tested with | The command line prints a JSON contract of a newer major than the panel was tested with. The panel shows what it can read, without answer buttons, and the Inbox count ends in `?`. Press **Update** once a newer release of the panel exists. |
 | Inbox may be short | `cedarloom todo` could not read every step. Run `cedarloom todo` in a terminal to see why. |
 | Watcher not running | Start it with `cedarloom start` in a terminal. |
 | cedarloom `<command>` failed | Run that command (for example `cedarloom todo` or `cedarloom overview`) in a terminal to see why it failed, then press Refresh. |
@@ -76,7 +76,7 @@ The plugin refreshes when Orca starts, when you open the panel, when you press R
 
 All commands run `cedarloom` or `orca` directly in your home folder (never through a shell), stopped after 55 seconds (`orca`: 100) or 16 MiB of output on stdout. Two commands write: `cedarloom answer`, after you confirm a button click in the Inbox, and `orca plugin update` of this plugin, when you press **Update**.
 
-Before each refresh and each Work tab read, the panel runs `cedarloom capabilities --json` and reads on only when the major version of the JSON contract it prints is 7 to 14: the fields the panel reads are the same in each. A test fails when the pinned `@cedarloom/cli` dev dependency prints another major, so a CLI release that moves the contract is met by a panel update.
+Before each refresh and each Work tab read, the panel runs `cedarloom capabilities --json` and reads on only when the major version of the JSON contract it prints is 7 or newer. The fields the panel reads are the same in 7 to 14; with a newer one it shows a warning and offers no answers. A test fails when the pinned `@cedarloom/cli` dev dependency prints another major, so a CLI release that moves the contract is met by a panel update.
 
 On each refresh:
 
