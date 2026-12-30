@@ -232,8 +232,8 @@ function TaskItem(props: { task: WorkTask; github: GitHubLinks }) {
   const toMerge = task.toMerge === null ? '' : `, ${(task.toMerge / 3_600_000).toFixed(1)} h to merge`
   const score = task.score === null ? '' : `, score ${task.score}`
   const tokens = task.tokens === null || !read(showUsage) ? '' : `, tokens ${thousands(task.tokens)}`
-  // A task that ended without a pull request opens its issue; one with neither, or one GitHub does not serve, opens nothing.
-  const [kind, number] = task.pr === null ? (['issues', task.issue] as const) : (['pull', task.pr] as const)
+  // A task that ended without a pull request opens its issue; one with neither, or one GitHub does not serve, as an outside tracker's, opens nothing.
+  const [kind, number] = task.pr === null ? (['issues', task.tracker === null ? task.issue : null] as const) : (['pull', task.pr] as const)
   const open = number === null ? null : gitHubOpener(props.github, task.repo, kind, number)
   return (
     <ListItem title={`${task.repo} ${refs}`.trimEnd()} description={`${task.outcome}${score}${toMerge}${tokens}`} disabled={open === null} {...(open === null ? {} : { onPress: open })}>

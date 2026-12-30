@@ -119,13 +119,15 @@ function start(item: unknown): WorkStart | null {
 
 const isScore = (value: unknown): value is number | null => value === null || typeof value === 'number'
 
+const textOrNull = (value: unknown): string | null => optionalText(value) ?? null
+
 function task(item: unknown): WorkTask | null {
   if (!isObject(item) || !isText(item['repo']) || !isText(item['outcome'])) return null
   const { issue, pr, score, outcome } = item
   const started = timeOf(item['start'])
   const ended = timeOf(item['end'])
   if (!isNumberOrNull(issue) || !isNumberOrNull(pr) || !isScore(score) || started === null || ended === null) return null
-  return { repo: item['repo'], issue, pr, outcome, score, ended, toMerge: outcome === 'merged' ? ended - started : null, tokens: taskTokens(item['tokens']) }
+  return { repo: item['repo'], tracker: textOrNull(item['tracker']), issue, pr, outcome, score, ended, toMerge: outcome === 'merged' ? ended - started : null, tokens: taskTokens(item['tokens']) }
 }
 
 /** `tokens` of a task record: its main sessions' and subagents' tokens, cache reads left out; null without them. */

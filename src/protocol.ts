@@ -6,7 +6,7 @@ export type CommandFailure = 'cedarloom-missing' | 'timeout' | 'too_large' | 'fa
 /** The JSON contract of the `cedarloom` command the worker's parsers read (cli/README.md#json-contract in CedarLoom/cedarloom):
  *  a command whose `capabilities --json` prints a major from `oldest` to `newest` fits, as the fields the parsers read are the same in
  *  each. The one place the versions are written: src/contract.test.ts fails when the pinned @cedarloom/cli prints another major. */
-export const CLI_CONTRACT = { oldest: 7, newest: 12 } as const
+export const CLI_CONTRACT = { oldest: 7, newest: 14 } as const
 
 /** Why a `cedarloom` read failed: a command failure, `bad_output` for JSON of another shape, or `contract` when the JSON contract
  *  `cedarloom capabilities --json` prints does not fit `CLI_CONTRACT`; then `contract` holds it as `major.minor`, null for none.
@@ -117,6 +117,8 @@ export type WorkStart = {
  *  outcome (`merged`, `closed`, `failed` ...), score from 0 to 100 (null for one that ended in the queue), end time, and time to merge in ms (null unless merged). */
 export type WorkTask = {
   repo: string
+  /** The outside tracker whose issue `issue` is, null for one of `repo` and before contract 13, which does not say. */
+  tracker: string | null
   issue: number | null
   pr: number | null
   outcome: string

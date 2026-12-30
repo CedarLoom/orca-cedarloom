@@ -202,11 +202,17 @@ void test('cedarloom missing: both Inbox and Work tabs say how to install it onc
   await showsHint('work')
 })
 
-void test('a finished task opens its pull request, or its issue without one', async () => {
-  const host = mockHost({ requests: { 'cedarloom.snapshot': state(), 'cedarloom.refresh': state(), 'cedarloom.work': fixtureWork(NOW) }, storage: { tab: 'work' } })
+void test('a finished task opens its pull request, or its issue without one, and no issue of an outside tracker', async () => {
+  const base = fixtureWork(NOW)
+  const outside = { repo: 'example-org/compass', tracker: 'example-org/plans', issue: 8, pr: null, outcome: 'failed', score: null, ended: NOW, toMerge: null, tokens: null }
+  const work: Work = { ...base, finished: Array.isArray(base.finished) ? [...base.finished, outside] : base.finished }
+  const host = mockHost({ requests: { 'cedarloom.snapshot': state(), 'cedarloom.refresh': state(), 'cedarloom.work': work }, storage: { tab: 'work' } })
   const view = await mount(panel, { host })
   await view.press({ type: 'ListItem', label: 'example-org/lantern issue #40, pull request #43' })
   await view.press({ type: 'ListItem', label: 'example-org/compass issue #2' })
+  const row = view.find({ type: 'ListItem', label: 'example-org/compass issue #8' })
+  assert.ok(row)
+  assert.equal(row.props['onPress'], undefined)
   assert.deepEqual(view.host.callsOf('shell.openExternal'), [{ url: 'https://github.com/example-org/lantern/pull/43' }, { url: 'https://github.com/example-org/compass/issues/2' }])
   await view.unmount()
 })

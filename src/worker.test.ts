@@ -168,9 +168,9 @@ void test('the status bar command selects the Inbox tab', async () => {
   await worker.deactivate()
 })
 
-void test('a CLI of contract 7 to 12 fits, and the reads run', async () => {
+void test('a CLI of contract 7 to 14 fits, and the reads run', async () => {
   await Promise.all(
-    [{ major: 7, minor: 0 }, { major: 8, minor: 1 }, { major: 9, minor: 0 }, { major: 10, minor: 0 }, { major: 11, minor: 0 }, { major: 12, minor: 0 }].map(async (contract) => {
+    [{ major: 7, minor: 0 }, { major: 8, minor: 1 }, { major: 9, minor: 0 }, { major: 10, minor: 0 }, { major: 11, minor: 0 }, { major: 12, minor: 0 }, { major: 13, minor: 0 }, { major: 14, minor: 0 }].map(async (contract) => {
       const { worker } = await mountWith({ capabilities: ok(JSON.stringify({ version: '0.50.0', contract })), todo: ok(TODO), overview: ok(OVERVIEW) })
       const snapshot = await worker.request('cedarloom.refresh')
       await worker.deactivate()
@@ -196,7 +196,7 @@ void test('answers in the form of contract 11 and of contract 12 give both tabs 
 
 void test('a CLI with another contract major or no contract gets the contract failure, and no read runs', async () => {
   const cases: [CommandResult, string | null][] = [
-    [ok(JSON.stringify({ version: '2.0.0', contract: { major: 13, minor: 0 } })), '13.0'],
+    [ok(JSON.stringify({ version: '2.0.0', contract: { major: 15, minor: 0 } })), '15.0'],
     [ok(JSON.stringify({ version: '0.58.0', contract: { major: 6, minor: 0 } })), '6.0'],
     [ok(JSON.stringify({ version: '0.54.0', contract: { major: 3, minor: 2 } })), '3.2'],
     [ok(JSON.stringify({ version: '0.40.0', contract: { major: 0, minor: 9 } })), '0.9'],
@@ -253,9 +253,9 @@ void test('the Work read runs its reads and passes on their rows, what waits for
     ],
     unreached: ['example-org/lantern#21'],
     finished: [
-      { repo: 'example-org/harbor', issue: null, pr: 40, outcome: 'merged', score: 67, ended: Date.parse('2026-06-01T12:00:00Z'), toMerge: 26 * 60 * 60 * 1000, tokens: null },
-      { repo: 'example-org/compass', issue: 3, pr: null, outcome: 'failed', score: 41, ended: Date.parse('2026-05-31T09:00:00Z'), toMerge: null, tokens: null },
-      { repo: 'example-org/lantern', issue: 12, pr: 44, outcome: 'merged', score: 100, ended: Date.parse('2026-05-30T11:30:00Z'), toMerge: 90 * 60 * 1000, tokens: 278000 }
+      { repo: 'example-org/harbor', tracker: null, issue: null, pr: 40, outcome: 'merged', score: 67, ended: Date.parse('2026-06-01T12:00:00Z'), toMerge: 26 * 60 * 60 * 1000, tokens: null },
+      { repo: 'example-org/compass', tracker: 'example-org/plans', issue: 3, pr: null, outcome: 'failed', score: 41, ended: Date.parse('2026-05-31T09:00:00Z'), toMerge: null, tokens: null },
+      { repo: 'example-org/lantern', tracker: null, issue: 12, pr: 44, outcome: 'merged', score: 100, ended: Date.parse('2026-05-30T11:30:00Z'), toMerge: 90 * 60 * 1000, tokens: 278000 }
     ],
     github: { issues: true, pulls: true, host: 'github.com' }
   })
@@ -338,7 +338,7 @@ void test('a task that ended in the queue has no score and stays in the finished
   const { worker } = await mountWith({ overview: ok(OVERVIEW), queue: ok(QUEUE), tasks: ok(JSON.stringify([closed])) })
   const { finished } = await worker.request('cedarloom.work')
   await worker.deactivate()
-  assert.deepEqual(finished, [{ repo: 'example-org/lantern', issue: null, pr: 38, outcome: 'closed', score: null, ended: Date.parse('2026-05-29T12:00:00Z'), toMerge: null, tokens: null }])
+  assert.deepEqual(finished, [{ repo: 'example-org/lantern', tracker: null, issue: null, pr: 38, outcome: 'closed', score: null, ended: Date.parse('2026-05-29T12:00:00Z'), toMerge: null, tokens: null }])
 })
 
 void test('the finished tasks are the newest ten', async () => {
