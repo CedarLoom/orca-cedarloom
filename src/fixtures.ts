@@ -17,8 +17,8 @@ export const OVERVIEW = `{
   "since": "2026-06-01T11:59:00Z",
   "health": { "running": true, "pid": 4120, "polled": "2026-06-01T11:58:10.000Z", "began": "2026-06-01T08:00:00.000Z", "beat": "2026-06-01T11:59:50.000Z", "ended": null, "sessionProvider": "plain", "maxWorkers": "auto", "log": "watcher.log" },
   "inProgress": [
-    { "kind": "coordinator", "repo": "example-org/lantern", "numbers": [12, 15], "titles": ["Cache parsed manifests", "Add a dark theme"], "sessionProvider": "plain", "branch": "feat/12-cache", "worktree": "/work/plain/lantern-12", "started": "2026-06-01T11:00:00.000Z", "status": "running", "job": "0b7c2f6e-1111-4c4c-9a9a-000000000001", "metrics": { "tokens": { "used": 152400, "cap": 2000000 } } },
-    { "kind": "follow-up", "repo": "example-org/harbor", "numbers": [40], "titles": [""], "sessionProvider": "orca", "branch": "fix/40-upload", "worktree": "/work/orca/harbor-40/", "started": "2026-06-01T11:30:00.000Z", "status": "needs-you", "job": "0b7c2f6e-1111-4c4c-9a9a-000000000002", "metrics": {} }
+    { "kind": "coordinator", "repo": "example-org/lantern", "numbers": [12, 15], "titles": ["Cache parsed manifests", "Add a dark theme"], "sessionProvider": "plain", "branch": "feat/12-cache", "worktree": "/work/plain/lantern-12", "started": "2026-06-01T11:00:00.000Z", "status": "running", "job": "0b7c2f6e-1111-4c4c-9a9a-000000000001", "metrics": { "tokens": { "used": 152400, "cap": 2000000 } }, "lastOutput": null },
+    { "kind": "follow-up", "repo": "example-org/harbor", "numbers": [40], "titles": [""], "sessionProvider": "orca", "branch": "fix/40-upload", "worktree": "/work/orca/harbor-40/", "started": "2026-06-01T11:30:00.000Z", "status": "needs-you", "job": "0b7c2f6e-1111-4c4c-9a9a-000000000002", "metrics": {}, "lastOutput": null }
   ],
   "pullRequests": [
     { "repo": "example-org/harbor", "number": 40, "title": "Fix the flaky upload test", "url": "https://github.com/example-org/harbor/pull/40", "checks": "pending", "mergeState": "unstable", "watcher": "skip: its follow-up worker runs", "followUps": 1, "needsOwner": null, "botChecks": [], "review": null, "capped": false }
@@ -40,11 +40,13 @@ export const QUEUE = `{
     { "class": "ready", "source": "queue", "repo": "example-org/compass", "number": 3, "issue": null, "title": "Move the tests to Vitest", "priority": "high", "held": "not picked: it waits for room under the worker cap" },
     { "class": "ready", "source": "label", "repo": "example-org/harbor", "number": 15, "issue": null, "title": "Build on the next Node.js release", "priority": "low", "held": null }
   ],
+  "queue": [],
   "unreached": ["example-org/lantern#21"]
 }`
 
 // The parts of a task record the panel does not read, which the CLI prints on every row.
 const RECORD = {
+  tracker: null,
   title: null,
   author: null,
   authorGroup: null,
@@ -62,7 +64,7 @@ const RECORD = {
 
 export const TASKS = JSON.stringify([
   { ...RECORD, repo: 'example-org/lantern', issue: 12, pr: 44, outcome: 'merged', start: '2026-05-30T10:00:00.000Z', end: '2026-05-30T11:30:00.000Z', score: 100, tokens: { main: 270000, subagents: 8000, cacheReads: 5000000 } },
-  { ...RECORD, repo: 'example-org/compass', issue: 3, pr: null, outcome: 'failed', start: '2026-05-31T08:00:00.000Z', end: '2026-05-31T09:00:00.000Z', score: 41, tokens: null },
+  { ...RECORD, repo: 'example-org/compass', tracker: 'example-org/plans', issue: 3, pr: null, outcome: 'failed', start: '2026-05-31T08:00:00.000Z', end: '2026-05-31T09:00:00.000Z', score: 41, tokens: null },
   { ...RECORD, repo: 'example-org/harbor', issue: null, pr: 40, outcome: 'merged', start: '2026-05-31T10:00:00.000Z', end: '2026-06-01T12:00:00.000Z', score: 67 },
   { ...RECORD, repo: 'example-org/lantern', issue: 21, pr: null, outcome: null, start: '2026-06-01T09:00:00.000Z', end: null, score: null }
 ])
@@ -102,7 +104,7 @@ export const USAGE = JSON.stringify({
 })
 
 // Shaped from `cedarloom capabilities --json`, shortened to the fields the worker reads.
-export const CAPABILITIES = JSON.stringify({ active: true, version: '0.64.0', contract: { major: 11, minor: 0 }, skills: ['workflow'], features: {}, githubHost: 'github.com', providers: { repository: 'github', issues: 'github' } })
+export const CAPABILITIES = JSON.stringify({ active: true, version: '0.74.0', contract: { major: 14, minor: 0 }, skills: ['workflow'], features: {}, githubHost: 'github.com', providers: { repository: 'github', issues: 'github' } })
 
 // Steps whose question has lettered options.
 export const OPTIONED_TODO = JSON.stringify({

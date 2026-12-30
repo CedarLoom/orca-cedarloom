@@ -94,9 +94,9 @@ export function fixtureWork(now: number): Work {
     ],
     unreached: ['example-org/lantern#21'],
     finished: [
-      { repo: 'example-org/lantern', issue: 40, pr: 43, outcome: 'merged', score: 92, ended: now - 3 * HOUR, toMerge: 90 * 60 * 1000, tokens: 278_000 },
-      { repo: 'example-org/compass', issue: 2, pr: null, outcome: 'failed', score: 41, ended: now - 20 * HOUR, toMerge: null, tokens: 912_000 },
-      { repo: 'example-org/harbor', issue: null, pr: 11, outcome: 'merged', score: 67, ended: now - 2 * 24 * HOUR, toMerge: 26 * HOUR, tokens: null }
+      { repo: 'example-org/lantern', tracker: null, issue: 40, pr: 43, outcome: 'merged', score: 92, ended: now - 3 * HOUR, toMerge: 90 * 60 * 1000, tokens: 278_000 },
+      { repo: 'example-org/compass', tracker: null, issue: 2, pr: null, outcome: 'failed', score: 41, ended: now - 20 * HOUR, toMerge: null, tokens: 912_000 },
+      { repo: 'example-org/harbor', tracker: null, issue: null, pr: 11, outcome: 'merged', score: 67, ended: now - 2 * 24 * HOUR, toMerge: 26 * HOUR, tokens: null }
     ],
     github: GITHUB
   }
